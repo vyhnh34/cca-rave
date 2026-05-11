@@ -1,0 +1,2822 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rave at CCA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Open+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #000; overflow: hidden; font-family: 'Open Sans', sans-serif; color: #fff; }
+  canvas, video { display: block; }
+  .screen { position: fixed; inset: 0; display: none; }
+  .screen.active { display: block; }
+
+  /* ── WELCOME ── */
+  #welcome-screen { background: #000; }
+  #cam {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; transform: scaleX(-1); opacity: 0.25;
+  }
+  #trail-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #welcome-ui {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    pointer-events: none; gap: 16px;
+  }
+  #w-title { display: none; }   /* title removed from welcome — lives on gate screen only */
+  #w-sub {
+    font-family: 'Open Sans', sans-serif;
+    font-size: clamp(16px,3vw,42px); font-weight: 500; letter-spacing: 10px;
+    color: #fff;
+    text-shadow: 0 0 25px #fff, 0 0 60px #c04fef, 0 0 110px #c04fef;
+    text-align: center; line-height: 1.15;
+  }
+  #w-hint {
+    display: flex; align-items: center; gap: 10px;
+    font-size: clamp(11px,1.6vw,22px);
+    color: rgba(255,255,255,0.6);
+    letter-spacing: 4px;
+  }
+  #w-hint span { font-size: clamp(14px,2vw,26px); }
+  #w-hint .arrow { font-size: clamp(10px,1.4vw,18px); opacity: 0.5; }
+  #badges-row { display: flex; gap: 16px; margin-top: 8px; }
+  .badge {
+    width: 72px; height: 72px; border-radius: 50%; border: 2.5px solid;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 28px; font-weight: 500; transition: all .3s;
+  }
+  .badge.empty { border-color: rgba(255,255,255,.12); color: rgba(255,255,255,.12); font-size: 22px; }
+  .badge.filled { animation: badgePulse 1.2s ease-in-out infinite; }
+  @keyframes badgePulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.07)} }
+  #idle-msg { font-size: 14px; letter-spacing: 4px; color: rgba(255,255,255,.45); min-height: 22px; }
+
+  /* ── MAIN SCENE ── */
+  #main-screen { background: #000; }
+  #luma-wrap {
+    position: absolute;
+    width: 130%; height: 130%;
+    top: -15%; left: -15%;
+    transform-origin: center center;
+    transition: filter .6s ease, opacity .6s ease;
+    z-index: 1;
+  }
+  #luma-wrap.dissolving { filter: blur(28px); opacity: 0; }
+  #luma-embed { width: 100%; height: 100%; border: none; display: block; }
+  #scene-canvas, #hands-canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+  }
+  #scene-canvas { z-index: 2; }
+  #hands-canvas { z-index: 3; display: none; }
+
+  /* ── CCA ID INDICATOR ── */
+  #id-indicator {
+    position: absolute; z-index: 50;
+    left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: clamp(280px, 38vw, 480px);
+    background: rgba(0,0,0,0.72);
+    backdrop-filter: blur(18px);
+    border: 1.5px solid rgba(0,196,220,0.55);
+    border-radius: 18px;
+    padding: 28px 36px 24px;
+    text-align: center;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+    box-shadow: 0 0 40px rgba(0,180,220,0.18), inset 0 0 30px rgba(0,140,200,0.06);
+  }
+  #id-indicator.visible { opacity: 1; }
+  .id-icon  { font-size: 32px; margin-bottom: 10px; }
+  .id-title {
+    font-size: clamp(11px,1.4vw,15px); font-weight: 500;
+    letter-spacing: 4px; color: #fff; margin-bottom: 16px;
+  }
+  .id-bar-wrap {
+    background: rgba(255,255,255,0.08); border-radius: 4px;
+    height: 4px; width: 100%; overflow: hidden; margin-bottom: 14px;
+  }
+  .id-bar-fill {
+    height: 100%; border-radius: 4px;
+    background: linear-gradient(90deg, #0099CC, #00CCFF, #88EEFF);
+    box-shadow: 0 0 10px #00CCFF;
+    transition: width 0.4s ease;
+  }
+  .id-sub {
+    font-size: clamp(9px,1.1vw,12px); letter-spacing: 3px;
+    color: rgba(255,255,255,0.45);
+  }
+  .id-sub.ready { color: #00CCFF; animation: idPulse .8s ease-in-out infinite; }
+  @keyframes idPulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+  #rave-ui {
+    position: absolute; bottom: 28px; left: 50%;
+    transform: translateX(-50%); display: flex; gap: 12px; pointer-events: none;
+  }
+  .rave-badge {
+    padding: 6px 18px; border-radius: 20px; border: 2px solid;
+    font-size: 14px; font-weight: 500; letter-spacing: 2px; white-space: nowrap;
+  }
+  #gesture-hint {
+    position: absolute; top: 22px; left: 50%; transform: translateX(-50%);
+    font-size: 12px; letter-spacing: 3px; color: rgba(255,255,255,.3);
+    pointer-events: none; white-space: nowrap;
+  }
+
+  /* ── WAVE TO START ── */
+  #tap-gate {
+    position: fixed; inset: 0; z-index: 3000;
+    background: #000;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 20px;
+    cursor: pointer;
+  }
+  #tap-gate.hidden { display: none; }
+  #tap-title {
+    animation: tapPulse 2s ease-in-out infinite;
+    filter: drop-shadow(0 0 24px #c04fef) drop-shadow(0 0 60px #c04fef);
+  }
+  #tap-title img {
+    width: clamp(280px, 55vw, 680px);
+    height: auto;
+    display: block;
+  }
+  #tap-wave-icon {
+    font-size: clamp(52px,8vw,88px);
+    animation: waveHand 1.4s ease-in-out infinite;
+    transform-origin: 80% 80%;
+    display: inline-block;
+    filter: drop-shadow(0 0 18px rgba(192,79,239,0.7));
+  }
+  @keyframes waveHand {
+    0%   { transform: rotate(0deg); }
+    15%  { transform: rotate(20deg); }
+    30%  { transform: rotate(-10deg); }
+    45%  { transform: rotate(18deg); }
+    60%  { transform: rotate(-8deg); }
+    75%  { transform: rotate(14deg); }
+    100% { transform: rotate(0deg); }
+  }
+  #tap-sub {
+    font-size: 16px; letter-spacing: 8px; color: rgba(255,255,255,.6);
+    animation: tapPulse 2s ease-in-out infinite;
+  }
+  /* progress ring shown while wave is being detected */
+  #gate-progress {
+    position: absolute; bottom: 48px;
+    width: 120px; height: 4px;
+    background: rgba(255,255,255,0.1); border-radius: 2px; overflow: hidden;
+    opacity: 0; transition: opacity 0.3s;
+  }
+  #gate-progress.visible { opacity: 1; }
+  #gate-progress-fill {
+    height: 100%; width: 0%; border-radius: 2px;
+    background: linear-gradient(90deg, #cc44ff, #44aaff);
+    box-shadow: 0 0 8px #cc44ff;
+    transition: width 0.08s linear;
+  }
+  @keyframes tapPulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  /* ── DETECT SCREEN ── */
+  #detect-screen { background: #000; }
+  #detect-ui {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 18px; pointer-events: none;
+  }
+  #detect-label {
+    font-size: clamp(11px,1.4vw,15px); letter-spacing: 6px;
+    color: rgba(255,255,255,.45);
+  }
+  #detect-number {
+    font-size: clamp(100px,20vw,220px); font-weight: 500; line-height: 1;
+    color: #fff;
+    text-shadow: 0 0 40px #fff, 0 0 100px #c04fef, 0 0 160px #c04fef;
+    transition: transform 0.15s ease;
+  }
+  #detect-number.bump { transform: scale(1.15); }
+  #detect-person-label {
+    font-size: clamp(14px,2vw,24px); letter-spacing: 8px;
+    color: rgba(255,255,255,.7); margin-top: -8px;
+  }
+  /* Countdown ring */
+  #detect-ring-wrap {
+    position: relative; width: 90px; height: 90px; margin-top: 8px;
+  }
+  #detect-ring-svg { width: 90px; height: 90px; transform: rotate(-90deg); }
+  #detect-ring-bg   { fill: none; stroke: rgba(255,255,255,0.08); stroke-width: 5; }
+  #detect-ring-fill {
+    fill: none; stroke: #c04fef; stroke-width: 5;
+    stroke-dasharray: 251.2; stroke-dashoffset: 251.2;
+    stroke-linecap: round;
+    filter: drop-shadow(0 0 6px #c04fef);
+    transition: stroke-dashoffset 0.25s linear;
+  }
+  #detect-ring-text {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; font-weight: 500; color: #fff;
+  }
+  #detect-lock-btn {
+    margin-top: 12px;
+    font-size: 12px; letter-spacing: 4px;
+    color: rgba(255,255,255,.28); pointer-events: all; cursor: pointer;
+    border: 1px solid rgba(255,255,255,.12); border-radius: 20px;
+    padding: 8px 22px; transition: all 0.2s;
+  }
+  #detect-lock-btn:hover { color: #fff; border-color: rgba(255,255,255,.5); }
+  #cam-picker-wrap {
+    position: fixed; bottom: 20px; right: 20px; z-index: 9999;
+    display: none; align-items: center; gap: 8px;
+    pointer-events: all;
+  }
+  #tap-gate:not(.hidden) ~ #cam-picker-wrap { display: flex; }
+  #cam-picker-label {
+    font-size: 10px; letter-spacing: 3px; color: rgba(255,255,255,.35);
+  }
+  #cam-picker {
+    background: rgba(0,0,0,0.72); border: 1px solid rgba(255,255,255,.22);
+    border-radius: 8px; color: #fff; font-size: 11px; letter-spacing: 0.5px;
+    padding: 6px 10px; cursor: pointer; outline: none;
+    font-family: inherit; max-width: 200px;
+    backdrop-filter: blur(8px);
+  }
+  #cam-picker option { background: #111; }
+
+  /* ── FACE BUBBLES ── */
+  #face-bubbles-layer {
+    position: absolute; inset: 0;
+    pointer-events: none; z-index: 12; overflow: hidden;
+  }
+  .face-bubble {
+    position: absolute;
+    border-radius: 50%; overflow: hidden;
+    will-change: transform, box-shadow;
+  }
+
+  /* ── NOW PLAYING ── */
+  #now-playing {
+    position: fixed; top: 18px; right: 22px; z-index: 500;
+    font-size: 11px; letter-spacing: 2px; color: rgba(255,255,255,.4);
+    text-align: right; pointer-events: none; line-height: 1.7;
+  }
+
+  /* ── OVERLAYS ── */
+  #flash-overlay {
+    position: fixed; inset: 0; background: #fff; opacity: 0;
+    pointer-events: none; z-index: 900; transition: opacity .04s;
+  }
+  #letter-flash {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: min(40vw,300px); font-weight: 500;
+    opacity: 0; pointer-events: none; z-index: 800; transition: opacity .25s;
+  }
+</style>
+<!-- Letter recognizer — extracted to keep ccrave.html focused on presentation -->
+<script src="ccrave-recog.js"></script>
+</head>
+<body>
+
+<!-- ═══ WAVE TO START GATE ═══ -->
+<div id="tap-gate">
+  <div id="tap-title"><img src="logo.png" alt="Rave at CCA"></div>
+  <div id="tap-wave-icon">🖐</div>
+  <div id="tap-sub">WAVE TO START</div>
+  <div id="gate-progress"><div id="gate-progress-fill"></div></div>
+</div>
+
+<div id="flash-overlay"></div>
+<div id="letter-flash"></div>
+<div id="now-playing"></div>
+
+<!-- ═══ STEP 0 — DETECT PARTICIPANTS ═══ -->
+<div id="detect-screen" class="screen">
+  <video id="detect-cam" autoplay muted playsinline
+    style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);opacity:0.18;"></video>
+  <div id="detect-ui">
+    <div id="detect-label">SCANNING FOR PARTICIPANTS</div>
+    <div id="detect-number">0</div>
+    <div id="detect-person-label">PEOPLE DETECTED</div>
+    <div id="detect-ring-wrap">
+      <svg id="detect-ring-svg" viewBox="0 0 90 90">
+        <circle id="detect-ring-bg"   cx="45" cy="45" r="40"/>
+        <circle id="detect-ring-fill" cx="45" cy="45" r="40"/>
+      </svg>
+      <div id="detect-ring-text">–</div>
+    </div>
+  </div>
+</div>
+
+<!-- Camera picker — fixed bottom-right, always on top of every screen -->
+<div id="cam-picker-wrap">
+  <span id="cam-picker-label">CAMERA</span>
+  <select id="cam-picker"></select>
+</div>
+
+<!-- ═══ STEP 1 — WELCOME ═══ -->
+<div id="welcome-screen" class="screen active">
+  <video id="cam" autoplay muted playsinline></video>
+  <canvas id="trail-canvas"></canvas>
+  <div id="welcome-ui">
+    <div id="w-title">Rave at CCA</div>
+    <div id="w-sub">DRAW YOUR INITIAL</div>
+    <div id="w-hint"><span>🤏</span> PINCH <span class="arrow">→</span> <span>✍️</span> DRAW <span class="arrow">→</span> <span>🖐️</span> DROP</div>
+    <div id="badges-row"></div>
+    <div id="idle-msg"></div>
+  </div>
+</div>
+
+<!-- ═══ STEP 2 — MAIN SCENE ═══ -->
+<div id="main-screen" class="screen">
+  <div id="luma-wrap">
+    <iframe id="luma-embed"
+      src="https://lumalabs.ai/embed/7bd6a705-f83f-45b6-8989-1261ff3770b9?mode=sparkles&background=%23000000&color=%23d6d6d6&showTitle=false&loadBg=true&logoPosition=bottom-left&infoPosition=bottom-right&cinematicVideo=undefined&showMenu=false"
+      allow="vr; xr; accelerometer; gyroscope" allowfullscreen>
+    </iframe>
+  </div>
+  <canvas id="scene-canvas"></canvas>
+  <canvas id="hands-canvas"></canvas>
+  <div id="face-bubbles-layer"></div>
+
+  <!-- CCA ID scan indicator -->
+  <div id="id-indicator">
+    <div class="id-icon">🪪</div>
+    <div class="id-title" id="id-title-txt">SCANNING…</div>
+    <div class="id-bar-wrap"><div class="id-bar-fill" id="id-bar-fill" style="width:0%"></div></div>
+    <div class="id-sub" id="id-sub-txt">SHOW YOUR CCA ID TO ENTER INSIDE</div>
+  </div>
+
+  <div id="gesture-hint">✊ FIST+MOVE → PAN &nbsp;·&nbsp; ✊✊ TWO FISTS → ZOOM &nbsp;·&nbsp; 👏 CLAP → DISSOLVE &nbsp;·&nbsp; 🪪 ALL SHOW ID → ENTER INSIDE</div>
+  <div id="rave-ui"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/face_detection.js" crossorigin="anonymous"></script>
+
+<script>
+'use strict';
+// ╔══════════════════════════════════════════════════════╗
+// ║  CCRAVE  ·  Step 1 + Step 2  ·  Local Audio         ║
+// ╚══════════════════════════════════════════════════════╝
+
+// ── CONFIG ──────────────────────────────────────────────
+const CFG = {
+  maxP:        1,   // set dynamically after person-detect phase
+  idleMs:      10000,    // welcome → main after idle
+  mainIdleMs:  30000,    // main → welcome after no interaction
+  crossfadeMs: 30000,    // ms between track switches
+  fadeDur:     1.5,      // crossfade duration in seconds
+  maxVol:      0.85,
+  trailLen:    600,
+};
+
+const COLORS = ['#FF3366','#33FFB5','#3399FF','#FF9922','#CC33FF'];
+
+// Only letters that have a matching MP3 in "Music file/"
+const AVAILABLE_LETTERS = new Set(['A','B','D','E','G','H','J','K','L','M','N','R','S','T','U','V','Y']);
+
+const TRACK_LABELS = {
+  A:'A Track', B:'B Track', D:'D Track', E:'E Track', G:'G Track', H:'H Track',
+  J:'J Track', K:'K Track', L:'L Track', M:'M Track', N:'N Track',
+  R:'R Track', S:'S Track', T:'T Track', U:'U Track', V:'V Track', Y:'Y Track',
+};
+
+const LUMA_OUTSIDE = 'https://lumalabs.ai/embed/7bd6a705-f83f-45b6-8989-1261ff3770b9?mode=sparkles&background=%23000000&color=%23d6d6d6&showTitle=false&loadBg=true&logoPosition=bottom-left&infoPosition=bottom-right&cinematicVideo=undefined&showMenu=false';
+const LUMA_INSIDE  = 'https://lumalabs.ai/embed/a1405a6d-3698-45a2-8864-76ff56644482?mode=sparkles&background=%23aaaaaa&color=%23aaaaaa&showTitle=false&loadBg=true&logoPosition=bottom-left&infoPosition=bottom-right&cinematicVideo=undefined&showMenu=false';
+
+// ═══════════════════════════════════════════════════════
+// LOCAL AUDIO — Web Audio API + HTMLAudioElement
+// AudioContext is created & unlocked in tapGate click (real user gesture).
+// All subsequent play() calls work because ctx is already running.
+// ═══════════════════════════════════════════════════════
+const Audio = {
+  ctx:        null,
+  master:     null,   // master GainNode — all tracks connect here
+  analyser:   null,   // AnalyserNode for audio reactivity
+  _freqData:  null,
+  players:    {},
+  current:    null,
+  raving:     false,
+  xfadeIdx:   0,
+  xfadeTimer: null,
+
+  unlock() {
+    if (this.ctx) return;
+    this.ctx     = new AudioContext();
+    this.master  = this.ctx.createGain();
+    this.master.gain.value = 1;
+    this.analyser = this.ctx.createAnalyser();
+    this.analyser.fftSize = 1024;
+    this.analyser.smoothingTimeConstant = 0.75;
+    this._freqData = new Uint8Array(this.analyser.frequencyBinCount);
+    this.master.connect(this.analyser);
+    this.analyser.connect(this.ctx.destination);
+    console.log('AudioContext ready, analyser wired');
+    // Pre-load the full library right away so tracks are buffered and ready
+    // long before startRave() or switchToInside() needs them.
+    [...AVAILABLE_LETTERS].forEach(l => this.load(l).catch(() => {}));
+  },
+
+  // Returns { bass, mid, treble, peak } all in 0–1 range
+  getLevels() {
+    if (!this.analyser || !this.raving) return { bass:0, mid:0, treble:0, peak:0 };
+    this.analyser.getByteFrequencyData(this._freqData);
+    const len   = this._freqData.length;
+    const binHz = this.ctx.sampleRate / this.analyser.fftSize;
+    const avg = (loHz, hiHz) => {
+      const a = Math.max(0, Math.floor(loHz / binHz));
+      const b = Math.min(len - 1, Math.ceil(hiHz / binHz));
+      let s = 0; for (let i = a; i <= b; i++) s += this._freqData[i];
+      return s / ((b - a + 1) * 255);
+    };
+    let peak = 0;
+    for (let i = 0; i < len; i++) if (this._freqData[i] > peak) peak = this._freqData[i];
+    return { bass: avg(30, 180), mid: avg(180, 2500), treble: avg(2500, 16000), peak: peak / 255 };
+  },
+
+  // Wire an HTMLAudioElement into the Web Audio graph
+  async load(letter) {
+    if (this.players[letter]) return;
+    if (!this.ctx) { console.warn('AudioContext not ready'); return; }
+
+    const path = `Music file/${letter}.mp3`;
+    const el   = new window.Audio();
+    el.loop    = false;   // we handle looping ourselves → random next track
+    el.preload = 'auto';
+
+    // Create Web Audio nodes first, before touching src
+    const source = this.ctx.createMediaElementSource(el);
+    const gain   = this.ctx.createGain();
+    gain.gain.value = 0;
+    source.connect(gain);
+    gain.connect(this.master || this.ctx.destination);
+
+    // Attach listeners BEFORE setting src so we never miss the event
+    const ok = await new Promise(res => {
+      el.addEventListener('canplaythrough', () => res(true),  { once: true });
+      el.addEventListener('error',          () => res(false), { once: true });
+      // 8 s timeout so a missing file doesn't hang startRave forever
+      setTimeout(() => res(false), 8000);
+      el.src = path;   // ← src set here, after listeners are attached
+    });
+
+    if (ok) {
+      this.players[letter] = { el, gain };
+      // When a track finishes naturally, crossfade to a random next track
+      el.addEventListener('ended', () => {
+        if (this.raving) this._nextTrack();
+      });
+      console.log(`✓ Loaded: ${path}`);
+      UI.updateRaveBadges();
+    } else {
+      console.warn(`✗ Failed to load: ${path}`);
+      source.disconnect(); gain.disconnect();
+    }
+  },
+
+  // Schedule a smooth volume ramp via Web Audio (no setTimeout jank)
+  _ramp(gain, target, dur = CFG.fadeDur) {
+    const t = this.ctx.currentTime;
+    gain.gain.cancelScheduledValues(t);
+    gain.gain.setValueAtTime(gain.gain.value, t);
+    gain.gain.linearRampToValueAtTime(target, t + dur);
+    return new Promise(r => setTimeout(r, dur * 1000));
+  },
+
+  async crossfadeTo(letter) {
+    const next = this.players[letter];
+    if (!next) return;
+
+    // Fade out previous track (non-blocking)
+    if (this.current && this.current !== letter && this.players[this.current]) {
+      const prev = this.players[this.current];
+      this._ramp(prev.gain, 0, CFG.fadeDur).then(() => prev.el.pause());
+    }
+
+    this.current = letter;
+    // Resume context if it somehow got suspended (e.g., tab hidden)
+    if (this.ctx.state === 'suspended') await this.ctx.resume();
+    try { await next.el.play(); } catch(e) { console.error('play() failed:', e); }
+    await this._ramp(next.gain, CFG.maxVol, CFG.fadeDur);
+
+    document.getElementById('now-playing').textContent = `▶  ${letter}.mp3`;
+  },
+
+  async startRave() {
+    if (this.raving) return;
+    this.raving = true;
+
+    // Load participant tracks first (fast path — already known)
+    await Promise.all(ST.participants.map(p => this.load(p.letter)));
+
+    const first = ST.participants.find(p => this.players[p.letter]);
+    if (first) {
+      this.xfadeIdx = ST.participants.indexOf(first);
+      await this.crossfadeTo(first.letter);
+    } else {
+      console.warn('No MP3s found for any participant');
+    }
+
+    // Pre-load the full music library in the background so random picks are
+    // ready when _nextTrack() fires.  load() is a no-op for already-loaded letters.
+    [...AVAILABLE_LETTERS].forEach(l => this.load(l).catch(() => {}));
+
+    clearInterval(this.xfadeTimer);
+    // Rotate to a random track every 30 s (also fires on natural 'ended')
+    this.xfadeTimer = setInterval(() => this._nextTrack(), CFG.crossfadeMs);
+  },
+
+  async _nextTrack() {
+    if (!this.raving) return;
+
+    // Always pick from the full library, not just already-loaded tracks,
+    // so a random song plays even if pre-loading hasn't finished yet.
+    const allAvailable = [...AVAILABLE_LETTERS];
+    const others = allAvailable.filter(l => l !== this.current);
+    const letter = others.length
+      ? others[Math.floor(Math.random() * others.length)]
+      : allAvailable[Math.floor(Math.random() * allAvailable.length)];
+
+    // Load on-demand if not cached yet
+    if (!this.players[letter]) await this.load(letter);
+    if (!this.players[letter]) {
+      // File failed — fall back to any already-loaded track
+      const fallback = Object.keys(this.players).find(l => l !== this.current);
+      if (fallback) await this.crossfadeTo(fallback);
+      return;
+    }
+
+    Flash.strobe(null, 2);
+    await this.crossfadeTo(letter);
+  },
+
+  async stopRave() {
+    if (!this.raving) return;
+    this.raving = false;
+    clearInterval(this.xfadeTimer);
+    // Fade everything out simultaneously
+    const fadeOuts = Object.values(this.players).map(({ el, gain }) =>
+      this._ramp(gain, 0, 0.8).then(() => el.pause())
+    );
+    await Promise.all(fadeOuts);
+    document.getElementById('now-playing').textContent = '';
+  },
+
+  stopAll() {
+    this.raving = false;
+    clearInterval(this.xfadeTimer);
+    Object.values(this.players).forEach(({ el, gain }) => {
+      if (this.ctx) gain.gain.value = 0;
+      el.pause();
+    });
+    document.getElementById('now-playing').textContent = '';
+    this.stopIdleMusic();
+  },
+
+  // ── IDLE MUSIC — welcome screen background ambience ──────────
+  // Shuffles all available tracks, plays each for 7 s with 1.5 s crossfades.
+  // Uses its own gain chain so it doesn't pollute the rave analyser.
+  _idleActive:     false,
+  _idleTimer:      null,
+  _idleEls:        [],      // live HTMLAudioElements, paused on stop
+  _idleMasterGain: null,
+
+  async startIdleMusic() {
+    if (!this.ctx || this._idleActive) return;
+    this._idleActive = true;
+
+    // Dedicated output gain — connects straight to destination (not via analyser)
+    // so idle music doesn't trigger beat detection during the welcome screen.
+    if (!this._idleMasterGain) {
+      this._idleMasterGain = this.ctx.createGain();
+      this._idleMasterGain.connect(this.ctx.destination);
+    }
+    this._idleMasterGain.gain.setValueAtTime(0.55, this.ctx.currentTime);
+
+    // Shuffle the full track list for variety
+    const letters = [...AVAILABLE_LETTERS].sort(() => Math.random() - 0.5);
+    let idx = 0;
+    let prevEl = null, prevGain = null;
+
+    const playNext = async () => {
+      if (!this._idleActive) return;
+
+      const letter = letters[idx];
+      idx = (idx + 1) % letters.length;
+
+      // Fresh element + nodes for each slot (avoids re-use issues)
+      const el   = new window.Audio();
+      const src  = this.ctx.createMediaElementSource(el);
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0;
+      src.connect(gain);
+      gain.connect(this._idleMasterGain);
+      this._idleEls.push(el);
+
+      // Crossfade out previous track
+      if (prevEl && prevGain) {
+        const t = this.ctx.currentTime;
+        prevGain.gain.setValueAtTime(prevGain.gain.value, t);
+        prevGain.gain.linearRampToValueAtTime(0, t + 1.5);
+        const dying = prevEl;
+        setTimeout(() => dying.pause(), 1600);
+      }
+
+      // Load, play, fade in
+      await new Promise(res => {
+        el.addEventListener('canplay', res, { once: true });
+        el.addEventListener('error',   res, { once: true });
+        setTimeout(res, 6000);   // 6 s timeout fallback
+        el.src = `Music file/${letter}.mp3`;
+      });
+      if (!this._idleActive) { el.pause(); return; }
+      try { await el.play(); } catch(e) {}
+
+      const t = this.ctx.currentTime;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(1, t + 1.5);
+
+      prevEl = el; prevGain = gain;
+
+      // Next track after 7 s
+      this._idleTimer = setTimeout(playNext, 7000);
+    };
+
+    playNext();
+  },
+
+  stopIdleMusic() {
+    if (!this._idleActive && !this._idleEls.length) return;
+    this._idleActive = false;
+    clearTimeout(this._idleTimer);
+    this._idleTimer = null;
+    // Fade master to silence
+    if (this._idleMasterGain && this.ctx) {
+      const t = this.ctx.currentTime;
+      this._idleMasterGain.gain.setValueAtTime(this._idleMasterGain.gain.value, t);
+      this._idleMasterGain.gain.linearRampToValueAtTime(0, t + 0.8);
+    }
+    setTimeout(() => {
+      this._idleEls.forEach(el => el.pause());
+      this._idleEls = [];
+    }, 900);
+  }
+};
+
+// ═══════════════════════════════════════════════════════
+// STATE MACHINE
+// ═══════════════════════════════════════════════════════
+const ST = {
+  mode: 'welcome',
+  participants: [],
+  idleTimer: null, mainIdleTimer: null, crossfadeTimer: null, countdownInterval: null,
+
+  go(mode) {
+    this.mode = mode;
+    document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+
+    if (mode === 'detect') {
+      // Reset person-detect state and show detect screen
+      HT.resetDetect();
+      HT.startDetectLoop();
+      this.participants = [];
+      document.getElementById('detect-screen').classList.add('active');
+      // Play idle music while people gather
+      if (Audio.ctx) Audio.startIdleMusic();
+
+    } else if (mode === 'welcome') {
+      HT.stopDetectLoop();
+      document.getElementById('welcome-screen').classList.add('active');
+      HT.resetSlots();
+      UI.updateWelcomeBadges();
+      this.resetIdleTimer();
+      if (Audio.ctx) Audio.startIdleMusic();
+
+    } else if (mode === 'main') {
+      HT.stopDetectLoop();
+      HT.resetSlots();
+      Audio.stopIdleMusic();
+      document.getElementById('main-screen').classList.add('active');
+      Scene.boot();
+      UI.updateRaveBadges();
+      this.resetMainIdle();
+    }
+  },
+
+  async addParticipant(letter) {
+    if (this.participants.length >= CFG.maxP) return false;
+    // Duplicate initials are allowed — different people can share the same letter
+    const color = COLORS[this.participants.length];
+    const p = { letter, color };
+    this.participants.push(p);
+    if (Audio.ctx) Audio.load(letter);
+    UI.updateWelcomeBadges();
+    Flash.letter(letter, color);
+    document.dispatchEvent(new CustomEvent('ccrave:participant', { detail: p }));
+
+    // All slots filled → fast 3-second launch countdown
+    if (this.participants.length >= CFG.maxP) {
+      this._startFullCountdown();
+    } else {
+      this.resetIdleTimer();
+    }
+    return true;
+  },
+
+  // Called when every participant slot is filled — launches in 3 s
+  _startFullCountdown() {
+    clearTimeout(this.idleTimer); clearInterval(this.countdownInterval);
+    if (this.mode !== 'welcome') return;
+    const FAST_MS = 3000;
+    const end = Date.now() + FAST_MS;
+    this.countdownInterval = setInterval(() => {
+      const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      const msg  = document.getElementById('idle-msg');
+      if (msg) {
+        msg.textContent = left > 0 ? `ALL IN — STARTING IN ${left}…` : 'LET\'S RAVE!';
+        msg.style.color = 'rgba(255,255,255,.95)';
+      }
+    }, 100);
+    this.idleTimer = setTimeout(() => {
+      clearInterval(this.countdownInterval);
+      this.go('main');
+    }, FAST_MS);
+  },
+
+  resetIdleTimer() {
+    if (this.mode !== 'welcome') return;
+    // All slots filled — full countdown is already running, leave it alone
+    if (this.participants.length >= CFG.maxP) return;
+    clearTimeout(this.idleTimer); clearInterval(this.countdownInterval);
+    const end = Date.now() + CFG.idleMs;
+    this.countdownInterval = setInterval(() => {
+      const left = Math.ceil((end - Date.now()) / 1000);
+      const msg  = document.getElementById('idle-msg');
+      if (!msg) return;
+      if (left <= 0) {
+        clearInterval(this.countdownInterval); msg.textContent = '';
+      } else if (this.participants.length === 0) {
+        msg.textContent = 'PINCH & DRAW YOUR FIRST INITIAL TO JOIN';
+        msg.style.color = 'rgba(255,255,255,.45)';
+      } else if (left <= 5) {
+        msg.textContent = `STARTING IN ${left}…`;
+        msg.style.color = 'rgba(255,255,255,.85)';
+      } else {
+        msg.textContent = `${this.participants.length} / ${CFG.maxP} JOINED — PINCH & DRAW YOUR INITIAL`;
+        msg.style.color = 'rgba(255,255,255,.45)';
+      }
+    }, 250);
+    this.idleTimer = setTimeout(() => {
+      if (this.participants.length > 0) this.go('main');
+      else this.resetIdleTimer();
+    }, CFG.idleMs);
+  },
+
+  resetMainIdle() {
+    clearTimeout(this.mainIdleTimer);
+    this.mainIdleTimer = setTimeout(() => {
+      Audio.stopAll();
+      this.participants = [];
+      Scene.teardown();
+      this.go('detect');   // start fresh — re-count who's there
+    }, CFG.mainIdleMs);
+  },
+
+  bump() {
+    if (this.mode === 'main') { this.resetMainIdle(); return; }
+    // If all participant slots are already filled, the full countdown is running —
+    // do NOT reset it; hands in frame would otherwise keep pushing the timer forever.
+    if (this.participants.length >= CFG.maxP) return;
+    this.resetIdleTimer();
+  },
+};
+
+// ═══════════════════════════════════════════════════════
+// UI
+// ═══════════════════════════════════════════════════════
+const UI = {
+  updateWelcomeBadges() {
+    const row = document.getElementById('badges-row');
+    row.innerHTML = '';
+    for (let i = 0; i < CFG.maxP; i++) {
+      const p  = ST.participants[i];
+      const el = document.createElement('div');
+      el.className = p ? 'badge filled' : 'badge empty';
+      if (p) {
+        el.textContent = p.letter;
+        el.style.cssText = `border-color:${p.color};color:${p.color};box-shadow:0 0 18px ${p.color};`;
+      } else { el.textContent = i + 1; }
+      row.appendChild(el);
+    }
+  },
+  updateRaveBadges() {
+    const row = document.getElementById('rave-ui');
+    row.innerHTML = '';
+    ST.participants.forEach(p => {
+      const el = document.createElement('div');
+      el.className = 'rave-badge';
+      // Show if track is loaded
+      const hasTrack = !!Audio.players[p.letter];
+      el.textContent = `${p.letter}${hasTrack ? ' ♪' : ''}`;
+      el.style.cssText = `border-color:${p.color};color:${p.color};box-shadow:0 0 8px ${p.color};`;
+      row.appendChild(el);
+    });
+  }
+};
+
+// ═══════════════════════════════════════════════════════
+// FLASH
+// ═══════════════════════════════════════════════════════
+const Flash = {
+  letter(l, color) {
+    const el = document.getElementById('letter-flash');
+    el.textContent = l; el.style.color = color;
+    el.style.textShadow = `0 0 60px ${color}, 0 0 120px ${color}`;
+    el.style.opacity = '0.9';
+    clearTimeout(this._lt);
+    this._lt = setTimeout(() => { el.style.opacity = '0'; }, 700);
+  },
+  // Techno palette — cold, electronic, no rainbow
+  _raveColors: ['#FFFFFF','#FFFFFF','#E8F4FF','#C0E8FF','#8888FF','#CC00FF','#FF0088','#00CCFF'],
+  strobe(color, times = 3) {
+    if (!color) color = this._raveColors[Math.floor(Math.random() * this._raveColors.length)];
+    const el = document.getElementById('flash-overlay');
+    el.style.background = color; let n = 0;
+    const tick = () => {
+      if (n >= times * 2) { el.style.opacity = '0'; return; }
+      el.style.opacity = n % 2 === 0 ? '0.65' : '0'; n++;
+      if (n % 2 === 0) el.style.background = this._raveColors[Math.floor(Math.random() * this._raveColors.length)];
+      setTimeout(tick, 50);
+    };
+    tick();
+  },
+  // Instant single-frame white hit for beat reactions
+  beat() {
+    const el = document.getElementById('flash-overlay');
+    el.style.background = '#FFFFFF';
+    el.style.transition  = 'opacity 0s';
+    el.style.opacity     = '0.22';
+    setTimeout(() => { el.style.transition = 'opacity 0.12s'; el.style.opacity = '0'; }, 30);
+  }
+};
+
+// Recog is loaded from ccrave-recog.js (see <script> tag in <head>)
+
+// ═══════════════════════════════════════════════════════
+// FACE BUBBLES — floating circular participant portraits
+// Captures face crops every 3 s during the rave, floats
+// them right→left with audio-reactive glow + scale pulse.
+// ═══════════════════════════════════════════════════════
+const FaceBubbles = {
+  _captureInterval: null,   // setInterval every 3 s
+  _rafId:           null,   // animation-frame loop for audio reactivity
+  _bubbles:         [],     // live { el, hue } objects
+  _GLOW_HUES:       [210, 270, 185, 300, 240],
+  _hueIdx:          0,
+
+  start() {
+    if (this._captureInterval) return;
+    // First snapshot after 1.5 s so people are in frame
+    setTimeout(() => this._doCapture(), 1500);
+    this._captureInterval = setInterval(() => this._doCapture(), 3000);
+    this._rafLoop();
+  },
+
+  stop() {
+    clearInterval(this._captureInterval); this._captureInterval = null;
+    cancelAnimationFrame(this._rafId);    this._rafId = null;
+    this._bubbles.forEach(b => b.el.remove());
+    this._bubbles = [];
+  },
+
+  _doCapture() {
+    if (Audio.raving) HT._doFaceCapture();
+  },
+
+  // Called by HT after face detection runs on a captured frame
+  addFromDetections(detections, video) {
+    if (!detections.length || !video || !video.videoWidth) return;
+    const layer = document.getElementById('face-bubbles-layer');
+    if (!layer) return;
+
+    detections.forEach(det => {
+      const { xCenter, yCenter, width, height } = det.boundingBox;
+      const vw = video.videoWidth, vh = video.videoHeight;
+
+      // Generous padding so we get head + shoulders
+      const pad  = 1.7;
+      const sx   = Math.max(0, (xCenter - width  * pad / 2) * vw);
+      const sy   = Math.max(0, (yCenter - height * pad / 2) * vh);
+      const sw   = Math.min(width  * pad * vw, vw - sx);
+      const sh   = Math.min(height * pad * vh, vh - sy);
+      if (sw < 20 || sh < 20) return;
+
+      // Size: 55–85 px
+      const sz   = Math.round(55 + Math.random() * 30);
+
+      // Draw face crop onto a circular canvas
+      const fc   = document.createElement('canvas');
+      fc.width   = fc.height = sz;
+      const fctx = fc.getContext('2d');
+      fctx.beginPath();
+      fctx.arc(sz / 2, sz / 2, sz / 2, 0, Math.PI * 2);
+      fctx.clip();
+      // Flip X so the face matches the mirrored preview the user sees
+      fctx.translate(sz, 0); fctx.scale(-1, 1);
+      fctx.drawImage(video, sx, sy, sw, sh, 0, 0, sz, sz);
+
+      // Bubble DOM element
+      const hue  = this._GLOW_HUES[this._hueIdx % this._GLOW_HUES.length];
+      this._hueIdx++;
+      const dur   = (9000 + Math.random() * 6000) | 0;   // 9–15 s float
+      const cross = 5 + Math.random() * 80;              // position along perpendicular axis (%)
+
+      // Pick a random entry direction
+      const dir = Math.floor(Math.random() * 4); // 0=R→L  1=L→R  2=B→T  3=T→B
+      const dirs = [
+        { kfStart: 'left:108%;', kfEnd: 'left:-15%;',  fixed: `top:${cross}%;`  },
+        { kfStart: 'left:-15%;', kfEnd: 'left:108%;',  fixed: `top:${cross}%;`  },
+        { kfStart: 'top:110%;',  kfEnd: 'top:-15%;',   fixed: `left:${cross}%;` },
+        { kfStart: 'top:-15%;',  kfEnd: 'top:110%;',   fixed: `left:${cross}%;` },
+      ];
+      const { kfStart, kfEnd, fixed } = dirs[dir];
+      const kfName = `bf${Date.now().toString(36)}${(Math.random()*1e6|0).toString(36)}`;
+      const styleEl = document.createElement('style');
+      styleEl.textContent = `@keyframes ${kfName} {
+        0%   { ${kfStart} opacity:0; }
+        5%   { opacity:1; }
+        85%  { opacity:0.9; }
+        100% { ${kfEnd} opacity:0; }
+      }`;
+      document.head.appendChild(styleEl);
+
+      const el  = document.createElement('div');
+      el.className = 'face-bubble';
+      el.style.cssText = `
+        width:${sz}px; height:${sz}px;
+        ${fixed}
+        animation:${kfName} ${dur}ms linear forwards;
+        box-shadow: 0 0 18px hsla(${hue},100%,90%,0.95),
+                    0 0 45px hsla(${hue},95%,75%,0.80),
+                    0 0 90px hsla(${hue},90%,65%,0.55),
+                    0 0 160px hsla(${hue},85%,55%,0.30);
+      `;
+      el.appendChild(fc);
+      layer.appendChild(el);
+
+      const entry = { el, hue };
+      this._bubbles.push(entry);
+
+      setTimeout(() => {
+        el.remove();
+        styleEl.remove();
+        this._bubbles = this._bubbles.filter(b => b !== entry);
+      }, dur + 600);
+    });
+  },
+
+  _rafLoop() {
+    const lvl   = Audio.getLevels();
+    const bass  = lvl.bass, mid = lvl.mid, treble = lvl.treble;
+
+    // Smoothed bass: fast attack, slow decay — makes the "shrink back" visible
+    this._sBass = (this._sBass || 0) * 0.72 + bass * 0.28;
+
+    // Scale: big punch on raw bass hit, contracts clearly as _sBass decays
+    const scale = 1 + bass * 1.1 + this._sBass * 0.25;
+    // Glow: strong baseline + explosive jump on bass hits
+    const gBase = 35 + bass * 260 + this._sBass * 80;
+    const borderAlpha = (0.25 + bass * 0.75).toFixed(2);
+
+    this._bubbles.forEach(({ el, hue }) => {
+      el.style.transform  = `scale(${scale.toFixed(3)})`;
+      el.style.boxShadow  =
+        `0 0 ${(gBase * 0.3) | 0}px hsla(${hue},100%,98%,${(0.75 + bass * 0.25).toFixed(2)}),` +
+        `0 0 ${gBase | 0}px hsla(${hue},100%,78%,${(0.60 + bass * 0.40).toFixed(2)}),` +
+        `0 0 ${(gBase * 2.0) | 0}px hsla(${hue},90%,62%,${(0.35 + mid * 0.50).toFixed(2)}),` +
+        `0 0 ${(gBase * 4.0) | 0}px hsla(${(hue+30)%360},85%,55%,${(0.15 + treble * 0.45).toFixed(2)})`;
+    });
+
+    this._rafId = requestAnimationFrame(() => this._rafLoop());
+  },
+
+  removeBubble(el) {
+    el.style.transition = 'opacity 0.2s ease, transform 0.2s ease';
+    el.style.opacity    = '0';
+    el.style.transform  = 'scale(1.8)';
+    setTimeout(() => {
+      el.remove();
+      this._bubbles = this._bubbles.filter(b => b.el !== el);
+    }, 220);
+  },
+
+  getBubbleRects() {
+    return this._bubbles.map(({ el, hue }) => {
+      const r = el.getBoundingClientRect();
+      return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, radius: r.width / 2, hue, el };
+    });
+  },
+};
+
+// ═══════════════════════════════════════════════════════
+// HAND TRACKER
+// ═══════════════════════════════════════════════════════
+const HT = {
+  hands: null,
+  trailCanvas: null, trailCtx: null,
+  gestureCanvas: null, gestureCtx: null,
+
+  // ── Init guard (prevent double-init from click + auto-start) ──
+  _initStarted: false,
+
+  // ── Gate wave detection ────────────────────────────────────
+  _gateWaveFrames: 0,
+  _GATE_WAVE_NEEDED: 18,
+
+  // ── Face / person detection ────────────────────────────────────
+  // Used in 'detect' mode for person counting AND in 'main' mode
+  // for periodic face captures that become floating bubbles.
+  _faceDetector:   null,
+  _captureMode:    false,   // true = next face result → FaceBubbles
+  _noPersonTimer:  null,    // fires after 10 s of 0 faces during main
+  _liveFaceCount:  0,       // current confirmed face count
+  _stableCount:    0,       // last count confirmed across N frames
+  _countStreak:    0,       // consecutive frames matching _pendingCount
+  _pendingCount:   -1,      // candidate count being confirmed
+  _STREAK_NEEDED:  4,       // frames required before count is accepted
+  _MIN_FACE_SIZE:  0.04,    // bounding-box width must be ≥ 4% of frame
+  _detectLoopTimer: null,   // independent detect-mode loop handle
+  _detectCanvas:   null,    // offscreen canvas for reliable frame capture
+  _faceStableTimer: null,
+  _faceCountdownInterval: null,
+  _FACE_STABLE_SECS: 15,
+
+  // Initialise MediaPipe FaceDetection (called once alongside Hands)
+  async _initFaceDetector() {
+    if (this._faceDetector) return;
+    this._faceDetector = new FaceDetection({
+      locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/${f}`
+    });
+    this._faceDetector.setOptions({ model: 'full', minDetectionConfidence: 0.6 });
+    this._faceDetector.onResults(r => this._onFaceResults(r));
+  },
+
+  // Independent face-detect loop — runs via setTimeout at ~7 fps, fully
+  // decoupled from the hands Camera so it always reads the detect-cam element.
+  startDetectLoop() {
+    this.stopDetectLoop();
+    if (!this._detectCanvas) {
+      this._detectCanvas = document.createElement('canvas');
+      this._detectCanvas.width  = 640;
+      this._detectCanvas.height = 360;
+    }
+    const ctx = this._detectCanvas.getContext('2d');
+    const tick = async () => {
+      if (ST.mode !== 'detect') return;
+      const dc = document.getElementById('detect-cam');
+      if (dc && dc.videoWidth > 0 && this._faceDetector) {
+        ctx.drawImage(dc, 0, 0, 640, 360);
+        try { await this._faceDetector.send({ image: this._detectCanvas }); } catch(e) {}
+      }
+      this._detectLoopTimer = setTimeout(tick, 150);
+    };
+    tick();
+  },
+
+  stopDetectLoop() {
+    if (this._detectLoopTimer) { clearTimeout(this._detectLoopTimer); this._detectLoopTimer = null; }
+  },
+
+  // No-op: detect loop runs independently; kept so camera onFrame calls don't error.
+  async _sendFaceFrame(video) {},
+
+  // Trigger a one-shot face detection for bubble capture (main scene)
+  async _doFaceCapture() {
+    if (!this._faceDetector || this._captureMode) return;
+    const video = document.getElementById('cam');
+    if (!video || !video.videoWidth) return;
+    this._captureMode = true;
+    try { await this._faceDetector.send({ image: video }); }
+    catch(e) { this._captureMode = false; }
+  },
+
+  _onFaceResults(res) {
+    const detections = res.detections || [];
+
+    // ── Bubble capture (main scene) ────────────────────────
+    if (this._captureMode) {
+      this._captureMode = false;
+      FaceBubbles.addFromDetections(detections, document.getElementById('cam'));
+    }
+
+    // ── No-person exit (main scene) ───────────────────────
+    if (ST.mode === 'main') {
+      if (detections.length === 0) {
+        // All turned backs → exit inside scene after 3 s
+        if (Scene._sceneMode === 'inside' && !this._backTimer) {
+          this._backTimer = setTimeout(() => {
+            this._backTimer = null;
+            Scene.switchToOutside();
+          }, 3000);
+        }
+        // Full no-person exit after 10 s
+        if (!this._noPersonTimer) {
+          this._noPersonTimer = setTimeout(() => {
+            this._noPersonTimer = null;
+            Scene.fadeOutToDetect();
+          }, 10000);
+        }
+      } else {
+        clearTimeout(this._backTimer);   this._backTimer = null;
+        clearTimeout(this._noPersonTimer); this._noPersonTimer = null;
+      }
+    } else {
+      clearTimeout(this._noPersonTimer);
+      this._noPersonTimer = null;
+    }
+
+    if (ST.mode !== 'detect') return;
+
+    // Filter out tiny bounding boxes (reflections, background noise)
+    const realFaces = detections.filter(d => {
+      const bb = d.boundingBox;
+      return bb && bb.width >= this._MIN_FACE_SIZE && bb.height >= this._MIN_FACE_SIZE;
+    });
+    const rawCount = realFaces.length;
+
+    // Temporal streak: count must hold steady for _STREAK_NEEDED frames before updating
+    if (rawCount === this._pendingCount) {
+      this._countStreak = Math.min(this._countStreak + 1, this._STREAK_NEEDED);
+    } else {
+      this._pendingCount = rawCount;
+      this._countStreak  = 1;
+    }
+    const count = (this._countStreak >= this._STREAK_NEEDED) ? rawCount : this._stableCount;
+    if (this._countStreak >= this._STREAK_NEEDED) this._stableCount = rawCount;
+
+    this._liveFaceCount = count;
+
+    // Start countdown once the first person appears — never restart on joins/leaves
+    if (count > 0 && !this._faceStableTimer && !this._faceCountdownInterval) {
+      this._startFaceStableCountdown();
+    }
+
+    // Big number
+    const numEl = document.getElementById('detect-number');
+    if (numEl) {
+      const shown = parseInt(numEl.textContent || '0');
+      if (count !== shown) {
+        numEl.textContent = count;
+        numEl.classList.remove('bump');
+        void numEl.offsetWidth;
+        numEl.classList.add('bump');
+        setTimeout(() => numEl.classList.remove('bump'), 200);
+      }
+    }
+
+    // Status text
+  },
+
+  _startFaceStableCountdown() {
+    this._clearFaceCountdown();
+    const total   = this._FACE_STABLE_SECS * 1000;
+    const started = Date.now();
+    const ringEl  = document.getElementById('detect-ring-fill');
+    const textEl  = document.getElementById('detect-ring-text');
+    const CIRC    = 251.2;
+
+    this._faceCountdownInterval = setInterval(() => {
+      const elapsed = Date.now() - started;
+      const left    = Math.max(0, Math.ceil((total - elapsed) / 1000));
+      const pct     = Math.min(1, elapsed / total);
+      if (ringEl) ringEl.style.strokeDashoffset = CIRC * (1 - pct);
+      if (textEl) textEl.textContent = left > 0 ? left : '✓';
+    }, 250);
+
+    this._faceStableTimer = setTimeout(() => {
+      clearInterval(this._faceCountdownInterval);
+      this._lockParticipantCount();
+    }, total);
+  },
+
+  _clearFaceCountdown() {
+    clearTimeout(this._faceStableTimer);
+    clearInterval(this._faceCountdownInterval);
+    this._faceStableTimer = null;
+    this._faceCountdownInterval = null;
+    const ringEl = document.getElementById('detect-ring-fill');
+    const textEl = document.getElementById('detect-ring-text');
+    if (ringEl) ringEl.style.strokeDashoffset = 251.2;
+    if (textEl) textEl.textContent = '–';
+  },
+
+  _lockParticipantCount() {
+    const n = Math.max(1, Math.min(this._liveFaceCount, 10));
+    CFG.maxP = n;
+    this._liveFaceCount = 0;
+    ST.go('welcome');
+  },
+
+  resetDetect() {
+    this._clearFaceCountdown();
+    this._liveFaceCount  = 0;
+    this._stableCount    = 0;
+    this._countStreak    = 0;
+    this._pendingCount   = -1;
+  },
+
+  // ── Stable per-person hand slots ──────────────────────────
+  // Each slot persists across frames; matched by wrist proximity.
+  // state: 'drawing' = actively collecting trail
+  //        'done'    = letter recognised, slot locked
+  _slots: [],
+  _SLOT_COLORS: ['#FF3366','#33FFB5','#3399FF','#FF9922','#CC33FF'],
+
+  // ── CCA ID card detection (teal color on offscreen canvas) ──
+  _offCv: null, _offCtx: null,
+  _idFrames: 0,    // consecutive frames where ALL hands showed ID
+  _idFired: false, // prevent re-triggering
+
+  _initOffCanvas() {
+    this._offCv  = document.createElement('canvas');
+    this._offCv.width = 200; this._offCv.height = 120;
+    this._offCtx = this._offCv.getContext('2d', { willReadFrequently: true });
+  },
+
+  // CCA student ID — saturated cyan-teal block.
+  // Tighter than before to avoid false-positives from neon UI colours and clothing.
+  _isTeal(r, g, b) {
+    return r < 110 &&
+           g > 110 &&
+           b > 90  &&
+           g > r + 55 &&
+           b > r + 40 &&
+           Math.abs(g - b) < 75;
+  },
+
+  // CCA faculty ID — red-orange
+  _isRedOrange(r, g, b) {
+    return r > 160 &&
+           r > g + 60 &&
+           g > 20  &&
+           g < 150 &&
+           b < 80  &&
+           b < r - 90;
+  },
+
+  // Scan the frame for CCA ID cards using a 12×8 grid.
+  // Only scans the center 80% of the frame (rows 1-6) to exclude the background
+  // building/sky at the top and floor at the bottom, which contain teal-like hues.
+  _countTealCardsInFrame() {
+    if (!this._offCtx) return 0;
+    const W = this._offCv.width, H = this._offCv.height;
+    const { data } = this._offCtx.getImageData(0, 0, W, H);
+
+    const COLS = 12, ROWS = 8;
+    const cw = Math.floor(W / COLS), ch = Math.floor(H / ROWS);
+    let hotCells = 0;
+
+    for (let row = 1; row < 7; row++) {    // skip top and bottom rows (background)
+      for (let col = 1; col < 11; col++) { // skip leftmost and rightmost columns
+        const x0 = col * cw, y0 = row * ch;
+        let card = 0, total = 0;
+        for (let y = y0; y < y0 + ch; y++) {
+          for (let x = x0; x < x0 + cw; x++) {
+            const i = (y * W + x) * 4;
+            const r = data[i], g = data[i+1], b = data[i+2];
+            if (this._isTeal(r, g, b) || this._isRedOrange(r, g, b)) card++;
+            total++;
+          }
+        }
+        if (card / total >= 0.10) hotCells++;
+      }
+    }
+    if (hotCells < 2) return 0;
+    return Math.max(1, Math.round(hotCells / 3));
+  },
+
+  // _peakConfirmed ratchets up as IDs are scanned — never resets mid-session.
+  // People only need to flash their card briefly; they don't all hold simultaneously.
+  _confirmedIds:    0,
+  _peakConfirmed:   0,
+  _idSustainFrames: 0,  // consecutive positive frames before confirming
+  _idHideTimer:     null,
+  _idTransTimer:    null,
+
+  _checkAllIds(lms) {
+    if (this._idFired || !ST.participants.length) return;
+    if (Date.now() < (this._idArmedAt || 0)) return;  // wait for scene to settle
+
+    let idCount = 0;
+    const video = document.getElementById('cam');
+    if (this._offCtx && video && video.videoWidth) {
+      this._offCtx.drawImage(video, 0, 0, this._offCv.width, this._offCv.height);
+      idCount = this._countTealCardsInFrame();
+    }
+
+    const total = ST.participants.length;
+
+    if (idCount > 0) {
+      // Card visible — require 12 consecutive positive frames (~400 ms) before confirming
+      this._idSustainFrames++;
+      if (this._idHideTimer) { clearTimeout(this._idHideTimer); this._idHideTimer = null; }
+      this._confirmedIds = idCount;
+
+      if (this._idSustainFrames >= 12 && idCount > this._peakConfirmed) {
+        this._peakConfirmed = idCount;
+        this._updateIdUI(this._peakConfirmed);
+      }
+    } else {
+      // No card — reset sustain counter and hide indicator after delay
+      this._idSustainFrames = 0;
+      this._confirmedIds = 0;
+      if (!this._idHideTimer && this._peakConfirmed < total) {
+        this._idHideTimer = setTimeout(() => {
+          this._hideIdUI();
+          this._idHideTimer = null;
+        }, 1500);
+      }
+    }
+
+    // One ID confirmed — fire transition after a short pause
+    if (this._peakConfirmed >= 1 && !this._idTransTimer) {
+      this._idTransTimer = setTimeout(() => {
+        if (this._idFired) return;
+        this._idFired = true;
+        this._hideIdUI();
+        Scene.switchToInside();
+      }, 600);
+    }
+  },
+
+  _updateIdUI(confirmed) {
+    const ind   = document.getElementById('id-indicator');
+    const title = document.getElementById('id-title-txt');
+    const fill  = document.getElementById('id-bar-fill');
+    const sub   = document.getElementById('id-sub-txt');
+    if (!ind || !title || !fill || !sub) return;
+
+    const total = ST.participants.length || 1;
+    ind.classList.add('visible');
+
+    const pct = Math.min(100, Math.round((confirmed / total) * 100));
+    fill.style.width = pct + '%';
+
+    if (confirmed >= total) {
+      title.textContent = `${confirmed} / ${total}  IDS CONFIRMED`;
+      sub.textContent   = 'WELCOMING YOU INSIDE CCA…';
+      sub.classList.add('ready');
+    } else {
+      const need = total - confirmed;
+      title.textContent = `${confirmed} / ${total}  CCA IDS DETECTED`;
+      sub.textContent   = `NEED ${need} MORE ID${need > 1 ? 'S' : ''} TO ENTER`;
+      sub.classList.remove('ready');
+    }
+  },
+
+  _hideIdUI() {
+    const ind = document.getElementById('id-indicator');
+    if (ind) ind.classList.remove('visible');
+  },
+
+  resetIdDetect() {
+    this._idFrames        = 0;
+    this._idFired         = false;
+    this._confirmedIds    = 0;
+    this._peakConfirmed   = 0;
+    this._idArmedAt       = Date.now() + 2500; // ignore first 2.5 s while scene loads
+    if (this._idHideTimer)  { clearTimeout(this._idHideTimer);  this._idHideTimer  = null; }
+    if (this._idTransTimer) { clearTimeout(this._idTransTimer); this._idTransTimer = null; }
+    this._hideIdUI();
+  },
+
+  async init() {
+    if (this._initStarted) return;   // guard against double-init
+    this._initStarted = true;
+
+    const resize = () => {
+      ['trail-canvas','hands-canvas'].forEach(id => {
+        const c = document.getElementById(id);
+        c.width = innerWidth; c.height = innerHeight;
+      });
+    };
+    resize(); window.addEventListener('resize', resize);
+
+    this.trailCanvas   = document.getElementById('trail-canvas');
+    this.trailCtx      = this.trailCanvas.getContext('2d');
+    this.gestureCanvas = document.getElementById('hands-canvas');
+    this.gestureCtx    = this.gestureCanvas.getContext('2d');
+
+    this._initOffCanvas();
+    this.hands = new Hands({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}` });
+    this.hands.setOptions({ maxNumHands:5, modelComplexity:1, minDetectionConfidence:.65, minTrackingConfidence:.5 });
+    this.hands.onResults(r => this._onResults(r));
+
+    // Init face detector for the person-count phase
+    await this._initFaceDetector().catch(e => console.warn('Face detector init failed', e));
+
+    // Populate camera picker, then start whichever device is selected
+    await this._initCamPicker();
+  },
+
+  _camStream: null,   // current active MediaStream
+  _frameLoop: null,   // rAF handle — owned by us, never touched by MediaPipe Camera
+
+  async _startCameraStream(deviceId) {
+    // Cancel existing frame pump and stop the old stream
+    if (this._frameLoop !== null) { cancelAnimationFrame(this._frameLoop); this._frameLoop = null; }
+    if (this._camStream) { this._camStream.getTracks().forEach(t => t.stop()); this._camStream = null; }
+
+    const constraints = { video: { width:1280, height:720, ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode:'user' }) } };
+    const stream = await navigator.mediaDevices.getUserMedia(constraints)
+                     .catch(e => { console.warn('Camera unavailable', e); return null; });
+    if (!stream) return;
+
+    this._camStream = stream;
+    const video     = document.getElementById('cam');
+    const detectCam = document.getElementById('detect-cam');
+    video.srcObject = stream;
+    if (detectCam) detectCam.srcObject = stream;
+    await video.play().catch(() => {});
+
+    // Own rAF frame pump — bypasses the MediaPipe Camera utility so no
+    // internal getUserMedia call can override the chosen device stream.
+    let busy = false;
+    const pump = async () => {
+      this._frameLoop = requestAnimationFrame(pump);
+      if (busy || !video.videoWidth || ST.mode === 'detect') return;
+      busy = true;
+      try { await this.hands.send({ image: video }); } catch(e) {}
+      busy = false;
+    };
+    this._frameLoop = requestAnimationFrame(pump);
+  },
+
+  async _initCamPicker() {
+    const picker = document.getElementById('cam-picker');
+    if (!picker) { await this._startCameraStream(null); return; }
+
+    const populate = async () => {
+      // Brief permission probe so device labels are available, then stop it immediately
+      const probe = await navigator.mediaDevices.getUserMedia({ video: true }).catch(() => null);
+      if (probe) probe.getTracks().forEach(t => t.stop());
+
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const cams    = devices.filter(d => d.kind === 'videoinput');
+
+      const prev = picker.value;
+      picker.innerHTML = '';
+      cams.forEach((d, i) => {
+        const opt = document.createElement('option');
+        opt.value = d.deviceId;
+        opt.text  = d.label || `Camera ${i + 1}`;
+        // Keep prior selection if still present, otherwise auto-pick iPhone/Continuity
+        if (d.deviceId === prev) opt.selected = true;
+        else if (!prev && /iphone|continuity|camo|epoccam/i.test(d.label)) opt.selected = true;
+        picker.appendChild(opt);
+      });
+
+      await this._startCameraStream(picker.value || null);
+    };
+
+    picker.addEventListener('change', () => this._startCameraStream(picker.value));
+    await populate();
+
+    // Re-enumerate if devices change (e.g. iPhone connects after page load)
+    navigator.mediaDevices.addEventListener('devicechange', populate);
+  },
+
+  _mx(x) { return (1 - x) * innerWidth; },
+  _my(y) { return y * innerHeight; },
+
+  // Called once enough wave frames have accumulated while gate is visible.
+  // AudioContext.unlock() is attempted here; modern Chrome (71+) allows it
+  // after camera/media permission has been granted. Tap fallback still works.
+  _triggerStart() {
+    const gate = document.getElementById('tap-gate');
+    if (!gate || gate.classList.contains('hidden')) return;
+    Audio.unlock();
+    gate.classList.add('hidden');
+    ST.go('detect');   // count people first, then welcome
+  },
+
+  _onResults(res) {
+    const lms = res.multiHandLandmarks || [];
+    // Mirror X only for the main scene so lasers match the flipped camera preview
+    const lmsMirrored = lms.map(hand => hand.map(lm => ({ ...lm, x: 1 - lm.x })));
+
+    // ── Gate wave detection (runs before anything else) ────────
+    const gate = document.getElementById('tap-gate');
+    if (gate && !gate.classList.contains('hidden')) {
+      const prog     = document.getElementById('gate-progress');
+      const progFill = document.getElementById('gate-progress-fill');
+      if (lms.length > 0) {
+        this._gateWaveFrames = Math.min(this._gateWaveFrames + 1, this._GATE_WAVE_NEEDED);
+        if (prog) prog.classList.add('visible');
+        if (progFill) progFill.style.width = Math.round((this._gateWaveFrames / this._GATE_WAVE_NEEDED) * 100) + '%';
+        if (this._gateWaveFrames >= this._GATE_WAVE_NEEDED) {
+          this._triggerStart();
+        }
+      } else {
+        // Hand left — decay slowly so brief frame drops don't reset progress
+        if (this._gateWaveFrames > 0) this._gateWaveFrames -= 0.5;
+        if (this._gateWaveFrames <= 0) {
+          this._gateWaveFrames = 0;
+          if (prog) prog.classList.remove('visible');
+          if (progFill) progFill.style.width = '0%';
+        }
+      }
+      return;  // don't process slots/gestures while gate is open
+    }
+
+    if (lms.length) ST.bump();
+    if (ST.mode === 'welcome') this._updateSlots(lms);
+    else if (ST.mode === 'main') { Gesture.process(lmsMirrored); this._checkAllIds(lmsMirrored); }
+  },
+
+  // Pinch = thumb tip (4) and index tip (8) within 4.5% of frame width
+  _isPinching(lm) {
+    return Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) < 0.045;
+  },
+
+  // ── Slot assignment: match each detected hand to a persistent slot ──
+  _updateSlots(lms) {
+    const usedSlots = new Set();
+    const slotForLm = new Array(lms.length).fill(-1);
+
+    // 1. Match each hand to nearest existing drawing slot
+    lms.forEach((lm, li) => {
+      const wx = lm[0].x, wy = lm[0].y;
+      let best = -1, bestD = 0.22;
+      this._slots.forEach((slot, si) => {
+        if (usedSlots.has(si) || slot.state === 'done') return;
+        const d = Math.hypot(wx - slot.wx, wy - slot.wy);
+        if (d < bestD) { bestD = d; best = si; }
+      });
+      if (best >= 0) {
+        usedSlots.add(best); slotForLm[li] = best;
+        this._slots[best].wx = wx; this._slots[best].wy = wy;
+        this._slots[best].lm = lm;
+      }
+    });
+
+    // 2. Unmatched hands → create a new slot (up to maxP)
+    lms.forEach((lm, li) => {
+      if (slotForLm[li] >= 0) return;
+      if (ST.participants.length >= CFG.maxP) return;
+      const si = this._slots.length;
+      this._slots.push({
+        id: si, wx: lm[0].x, wy: lm[0].y, lm,
+        trail: [],
+        state: 'drawing',
+        letter: null,
+        wasPinching: false,
+        pinchFrames: 0,   // consecutive frames where pinch is detected
+        color: this._SLOT_COLORS[si % this._SLOT_COLORS.length],
+      });
+      usedSlots.add(si); slotForLm[li] = si;
+    });
+
+    // 3. Update active slots — only record trail while pinching;
+    //    recognise on pinch release
+    lms.forEach((lm, li) => {
+      const si = slotForLm[li]; if (si < 0) return;
+      const slot = this._slots[si];
+      if (slot.state !== 'drawing') return;
+
+      const pinching = this._isPinching(lm);
+      const tip = lm[8];
+
+      if (pinching) {
+        slot.pinchFrames = Math.min((slot.pinchFrames || 0) + 1, 10);
+        if (slot.pinchFrames >= 3) {
+          // Clear any fading trail from the previous stroke before starting fresh
+          if (slot.trailFading) {
+            clearTimeout(slot._fadeTimer); slot._fadeTimer = null;
+            slot.trail = []; slot.trailFading = false;
+          }
+          slot.trail.push({ x: tip.x, y: tip.y });
+          if (slot.trail.length > CFG.trailLen) slot.trail.shift();
+          slot.wasPinching = true;
+        }
+      } else {
+        slot.pinchFrames = 0;
+        if (slot.wasPinching && slot.trail.length >= 10) {
+          // Pinch released with a real stroke — recognise but keep trail visible
+          this._tryRecogniseSlot(slot);
+        } else if (!slot.wasPinching && !slot.trailFading) {
+          slot.trail = [];
+        }
+        slot.wasPinching = false;
+      }
+    });
+
+    // 4. Slots not seen this frame → hand left; only recognise if user was pinching
+    //    (treat hand disappearing mid-pinch as a drop)
+    this._slots.forEach((slot, si) => {
+      if (usedSlots.has(si)) return;
+      slot.lm = null;
+      if (slot.state === 'drawing') {
+        if (slot.wasPinching && slot.trail.length >= 10) this._tryRecogniseSlot(slot);
+        else slot.trail = [];
+        slot.wasPinching = false;
+      }
+    });
+
+    // 5. Render
+    this._drawSlotTrails();
+  },
+
+  _tryRecogniseSlot(slot) {
+    if (slot.state !== 'drawing') return;
+    if (ST.participants.length >= CFG.maxP) return;
+    // Mirror X before matching: trail is stored in raw MediaPipe coords,
+    // but the user draws against the mirrored display (_mx already handles
+    // display flip), so the recognizer needs the screen-space version.
+    const mirroredTrail = slot.trail.map(({ x, y }) => ({ x: 1 - x, y }));
+    const res = Recog.match(mirroredTrail);
+    if (res && AVAILABLE_LETTERS.has(res.letter)) {
+      const added = ST.addParticipant(res.letter);
+      if (added) {
+        slot.state  = 'done';
+        slot.letter = res.letter;
+        const p = ST.participants[ST.participants.length - 1];
+        if (p) slot.color = p.color;
+      }
+    }
+    // Keep trail visible briefly so user can see what was drawn, then fade out
+    slot.trailFading = true;
+    if (slot._fadeTimer) clearTimeout(slot._fadeTimer);
+    slot._fadeTimer = setTimeout(() => {
+      slot.trail = [];
+      slot.trailFading = false;
+      slot._fadeTimer = null;
+    }, 3000);
+  },
+
+  _drawSlotTrails() {
+    const ctx = this.trailCtx;
+    if (!ctx) return;
+    const W = this.trailCanvas.width, H = this.trailCanvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    this._slots.forEach(slot => {
+      if (slot.state === 'done') {
+        if (!slot.lm) return;
+        const wx = this._mx(slot.wx), wy = this._my(slot.wy);
+        ctx.beginPath(); ctx.arc(wx, wy, 14, 0, Math.PI * 2);
+        ctx.fillStyle = slot.color; ctx.globalAlpha = 0.25;
+        ctx.shadowColor = slot.color; ctx.shadowBlur = 30;
+        ctx.fill(); ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+        return;
+      }
+
+      // Draw trail strokes — dimmer when fading after recognition
+      if (slot.trail.length >= 2) {
+        const color = slot.color;
+        const maxAlpha = slot.trailFading ? 0.38 : 0.88;
+        for (let j = 1; j < slot.trail.length; j++) {
+          const a  = j / slot.trail.length;
+          const px = this._mx(slot.trail[j-1].x), py = this._my(slot.trail[j-1].y);
+          const cx = this._mx(slot.trail[j].x),   cy = this._my(slot.trail[j].y);
+          ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(cx, cy);
+          ctx.globalAlpha = a * maxAlpha; ctx.lineWidth = a * 7;
+          ctx.strokeStyle = color; ctx.lineCap = 'round';
+          ctx.shadowColor = color; ctx.shadowBlur = slot.trailFading ? 8 : 20; ctx.stroke();
+        }
+        ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+      }
+
+      // Fingertip cursor — filled dot when pinching (writing), open ring when idle
+      if (slot.lm) {
+        const tip = slot.lm[8];
+        const tx = this._mx(tip.x), ty = this._my(tip.y);
+        if (slot.wasPinching) {
+          // Writing — solid glowing dot
+          ctx.beginPath(); ctx.arc(tx, ty, 10, 0, Math.PI * 2);
+          ctx.fillStyle = slot.color; ctx.globalAlpha = 1;
+          ctx.shadowColor = slot.color; ctx.shadowBlur = 32;
+          ctx.fill();
+          // White core
+          ctx.beginPath(); ctx.arc(tx, ty, 4, 0, Math.PI * 2);
+          ctx.fillStyle = '#fff'; ctx.shadowBlur = 0;
+          ctx.fill();
+        } else {
+          // Idle — open ring so user knows to pinch to start
+          ctx.beginPath(); ctx.arc(tx, ty, 10, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2;
+          ctx.globalAlpha = 0.6; ctx.shadowBlur = 0;
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+      }
+    });
+  },
+
+  resetSlots() {
+    this._slots.forEach(s => { if (s._fadeTimer) clearTimeout(s._fadeTimer); });
+    this._slots = [];
+    if (this.trailCtx) this.trailCtx.clearRect(0, 0, this.trailCanvas.width, this.trailCanvas.height);
+  },
+
+  _drawSkeleton(lms) {
+    const ctx = this.gestureCtx, W = this.gestureCanvas.width, H = this.gestureCanvas.height;
+    ctx.clearRect(0, 0, W, H);
+    const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],
+                   [0,9],[9,10],[10,11],[11,12],[0,13],[13,14],[14,15],[15,16],
+                   [0,17],[17,18],[18,19],[19,20],[5,9],[9,13],[13,17]];
+    lms.forEach((lm, i) => {
+      const color = ST.participants[i % (ST.participants.length || 1)]?.color || COLORS[i % COLORS.length];
+      ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.globalAlpha = .55;
+      ctx.shadowColor = color; ctx.shadowBlur = 6;
+      BONES.forEach(([a,b]) => {
+        ctx.beginPath();
+        ctx.moveTo(this._mx(lm[a].x), this._my(lm[a].y));
+        ctx.lineTo(this._mx(lm[b].x), this._my(lm[b].y)); ctx.stroke();
+      });
+      [4,8,12,16,20].forEach(j => {
+        ctx.beginPath(); ctx.arc(this._mx(lm[j].x), this._my(lm[j].y), 5, 0, Math.PI*2);
+        ctx.fillStyle = color; ctx.shadowBlur = 14; ctx.fill();
+      });
+      ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+    });
+  }
+};
+
+// ═══════════════════════════════════════════════════════
+// GESTURE DETECTOR
+// ═══════════════════════════════════════════════════════
+const Gesture = {
+  raveOn: false, lastClap: 0, _clapArmedAt: 0, _clapPhase: 'idle',
+  fistAnchor: null,   // single-fist pan
+  pinchDist:  null,   // two-fist zoom reference distance
+  _stopTimer: null,
+
+  // Wave detection — track vertical oscillation per hand slot
+  _prevY:      {},    // hand index → last wrist y
+  _waveDir:    {},    // hand index → last direction (+1 up / -1 down)
+  _waveBounce: {},    // hand index → direction-change count
+  _lastFlash:  0,
+
+  // Fingertips below their PIP joints = curled = fist
+  isFist(lm) {
+    return [[8,6],[12,10],[16,14],[20,18]].every(([tip,pip]) => lm[tip].y > lm[pip].y + 0.02);
+  },
+
+  // All 4 fingertips above their PIP joints = open / high-five
+  isOpenHand(lm) {
+    return [[8,6],[12,10],[16,14],[20,18]].every(([tip,pip]) => lm[tip].y < lm[pip].y - 0.02);
+  },
+
+  _detectWave(lms) {
+    const now = Date.now();
+    lms.forEach((lm, i) => {
+      const y = lm[0].y;
+      if (this._prevY[i] === undefined) { this._prevY[i] = y; return; }
+      const dy = y - this._prevY[i];
+      this._prevY[i] = y;
+
+      // Only count moves that are fast enough (>2% of frame height per frame)
+      if (Math.abs(dy) < 0.022) return;
+      const dir = dy > 0 ? 1 : -1;
+
+      if (this._waveDir[i] !== undefined && dir !== this._waveDir[i]) {
+        // Direction reversed — count a bounce
+        this._waveBounce[i] = (this._waveBounce[i] || 0) + 1;
+      }
+      this._waveDir[i] = dir;
+
+      // 3 direction changes = one clear up-down-up wave → strobe
+      if ((this._waveBounce[i] || 0) >= 3 && now - this._lastFlash > 300) {
+        this._lastFlash = now;
+        this._waveBounce[i] = 0;
+        Flash.strobe(null, 2);
+      }
+    });
+
+    // Clear slots for hands that left
+    Object.keys(this._prevY).forEach(k => {
+      if (parseInt(k) >= lms.length) {
+        delete this._prevY[k]; delete this._waveDir[k]; delete this._waveBounce[k];
+      }
+    });
+  },
+
+  process(lms) {
+    // ── No hands ──────────────────────────────────────────
+    if (!lms.length) {
+      if (this.raveOn && !this._stopTimer) {
+        this._stopTimer = setTimeout(() => {
+          this.raveOn = false; Audio.stopRave(); Scene.raveOff();
+          this._stopTimer = null;
+        }, 3000);
+      }
+      this.fistAnchor = null; this.pinchDist = null; this._clapArmedAt = 0;
+      Scene.setHandPositions([]);
+      return;
+    }
+
+    if (this._stopTimer) { clearTimeout(this._stopTimer); this._stopTimer = null; }
+    if (!this.raveOn) { this.raveOn = true; Audio.startRave(); Scene.raveOn(); }
+
+    // ── Wave → strobe flash ───────────────────────────────
+    this._detectWave(lms);
+
+    // ── Fist detection ────────────────────────────────────
+    const fists = lms.filter(lm => this.isFist(lm));
+
+    if (fists.length >= 2) {
+      this.fistAnchor = null;
+      const d = Math.hypot(fists[0][0].x - fists[1][0].x, fists[0][0].y - fists[1][0].y);
+      if (this.pinchDist !== null) Scene.adjustZoom((d - this.pinchDist) * 8);
+      this.pinchDist = d;
+    } else if (fists.length === 1) {
+      this.pinchDist = null;
+      const cur = { x: fists[0][0].x, y: fists[0][0].y };
+      if (this.fistAnchor) Scene.panView(-(cur.x - this.fistAnchor.x), cur.y - this.fistAnchor.y);
+      this.fistAnchor = cur;
+    } else {
+      this.fistAnchor = null; this.pinchDist = null;
+    }
+
+    // ── Clap → dissolve ───────────────────────────────────
+    // Requires the full sequence: hands CLOSE → SPREAD → CLOSE.
+    // Prevents shaking/waving from accidentally triggering the dissolve.
+    if (lms.length >= 2) {
+      const d = Math.hypot(lms[0][0].x - lms[1][0].x, lms[0][0].y - lms[1][0].y);
+
+      if (this._clapPhase === 'idle') {
+        // Phase 1: wait for hands to be together first
+        if (d < 0.25) this._clapPhase = 'primed';
+
+      } else if (this._clapPhase === 'primed') {
+        // Phase 2: hands were close — now wait for them to spread apart
+        if (d > 0.45) { this._clapPhase = 'armed'; this._clapArmedAt = Date.now(); }
+
+      } else if (this._clapPhase === 'armed') {
+        // Phase 3: hands spread — must come back together within 700 ms to clap
+        if (Date.now() - this._clapArmedAt > 700) {
+          this._clapPhase = 'idle';  // too slow, reset
+        } else if (d < 0.15 && Date.now() - this.lastClap > 1200) {
+          this.lastClap = Date.now(); this._clapPhase = 'idle'; this._clapArmedAt = 0;
+          Flash.strobe(); Scene.dissolve();
+        }
+      }
+    } else {
+      this._clapArmedAt = 0; this._clapPhase = 'idle';
+    }
+
+    // Push wrist positions — only open (high-five) hands trigger lasers
+    const openHands = lms.filter(lm => this.isOpenHand(lm));
+    Scene.setHandPositions(openHands.map(lm => ({ x: lm[0].x, y: lm[0].y })));
+  }
+};
+
+// ═══════════════════════════════════════════════════════
+// 2D CANVAS SCENE — volumetric beams + karaoke particles
+// ═══════════════════════════════════════════════════════
+const Scene = {
+  canvas:null, ctx:null, _raf:null,
+  W:0, H:0, _t:0,
+  _raveOn:false, _particles:[],
+  _panX:0, _panY:0, _zoom:1,
+  // Beat detection state
+  _smoothBass:0, _beatAt:0, _beatCooldown: 150,
+  // Ambient mode rotation (5 immersive modes, cycle every 20 s)
+  _laserMode: 0,
+  _laserModeStart: 0,
+  _LASER_MODE_COUNT: 3,
+  _LASER_MODE_SECS: 8,
+  // Drifting soft orbs
+  _orbs: [],
+  // Light-rain streaks
+  _rainDrops: [],
+  // Nebula particle clouds
+  _nebula: [],
+  // Per-hand laser focal points [{x,y}] normalised, set by Gesture
+  _handPositions: [],
+  // Emoji burst particles spawned when a laser hits a face bubble
+  _emojiParticles: [],
+  _bubbleHitTimes: null,
+
+  boot() {
+    if (this.canvas) return;
+    this.canvas = document.getElementById('scene-canvas');
+    this.W = this.canvas.width  = innerWidth;
+    this.H = this.canvas.height = innerHeight;
+    this.ctx = this.canvas.getContext('2d');
+    window.addEventListener('resize', () => {
+      this.W = this.canvas.width  = innerWidth;
+      this.H = this.canvas.height = innerHeight;
+    });
+    this._initOrbs();
+    this._initRain();
+    this._initNebula();
+    this._loop();
+  },
+
+  _sceneMode: 'outside',   // 'outside' | 'inside'
+
+  raveOn()  { this._raveOn = true;  FaceBubbles.start(); },
+  raveOff() { this._raveOn = false; FaceBubbles.stop();  },
+
+  // ── All participants showed CCA ID → zoom in + swap to inside scene ──
+  switchToInside() {
+    if (this._sceneMode === 'inside') return;
+    this._sceneMode = 'inside';
+    const wrap  = document.getElementById('luma-wrap');
+    const embed = document.getElementById('luma-embed');
+    if (!wrap || !embed) return;
+
+    Flash.strobe(null, 6);
+
+    // Kick off a fresh random track immediately so music starts without delay
+    if (Audio.raving) Audio._nextTrack();
+
+    // 1. Zoom the wrap toward camera + blow out to white
+    wrap.style.transition = 'transform 1.1s cubic-bezier(0.4,0,1,1), filter 0.9s ease, opacity 0.7s ease';
+    wrap.style.transform  = 'scale(4)';
+    wrap.style.filter     = 'brightness(6) blur(6px)';
+    wrap.style.opacity    = '0';
+
+    setTimeout(() => {
+      // 2. Swap to inside Luma embed
+      embed.src = LUMA_INSIDE;
+      this._panX = 0; this._panY = 0; this._zoom = 1;
+      wrap.style.transition = 'none';
+      wrap.style.transform  = '';
+      wrap.style.filter     = '';
+      wrap.style.opacity    = '0';
+
+      // 3. Fade the inside scene in
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        wrap.style.transition = 'opacity 1.2s ease';
+        wrap.style.opacity    = '1';
+        setTimeout(() => { wrap.style.transition = ''; }, 1300);
+      }));
+    }, 950);
+  },
+
+  // ── All participants turned backs → return to outside scene ──
+  switchToOutside() {
+    if (this._sceneMode === 'outside') return;
+    this._sceneMode = 'outside';
+    HT.resetIdDetect();   // re-arm ID scanner so showing a card re-enters inside
+    const wrap  = document.getElementById('luma-wrap');
+    const embed = document.getElementById('luma-embed');
+    if (!wrap || !embed) return;
+
+    Flash.strobe(null, 4);
+
+    wrap.style.transition = 'filter 0.8s ease, opacity 0.6s ease';
+    wrap.style.filter     = 'brightness(8) blur(8px)';
+    wrap.style.opacity    = '0';
+
+    setTimeout(() => {
+      embed.src = LUMA_OUTSIDE;
+      this._panX = 0; this._panY = 0; this._zoom = 1;
+      wrap.style.transition = 'none';
+      wrap.style.filter     = '';
+      wrap.style.opacity    = '0';
+
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        wrap.style.transition = 'opacity 1.2s ease';
+        wrap.style.opacity    = '1';
+        setTimeout(() => { wrap.style.transition = ''; }, 1300);
+      }));
+    }, 750);
+  },
+
+  // Pan/zoom the luma-wrap container — 15% overhang keeps edges from showing
+  panView(dx, dy) {
+    const maxPx = innerWidth  * 0.13;
+    const maxPy = innerHeight * 0.13;
+    this._panX = Math.max(-maxPx, Math.min(maxPx, this._panX + dx * innerWidth  * 0.8));
+    this._panY = Math.max(-maxPy, Math.min(maxPy, this._panY + dy * innerHeight * 0.8));
+    this._applyTransform();
+  },
+  adjustZoom(delta) {
+    this._zoom = Math.max(1.0, Math.min(1.28, this._zoom + delta * 0.3));
+    this._applyTransform();
+  },
+  _applyTransform() {
+    const w = document.getElementById('luma-wrap');
+    if (w) w.style.transform = `translate(${this._panX}px,${this._panY}px) scale(${this._zoom})`;
+  },
+
+  // ── Clap dissolve: blur iframe + tiny glitter particle burst ──
+  dissolve() {
+    const wrap = document.getElementById('luma-wrap');
+    if (wrap) {
+      wrap.classList.add('dissolving');
+      setTimeout(() => wrap.classList.remove('dissolving'), 2400);
+    }
+    this._particles = [];
+    // Glitter palette — gold, silver, white-hot, rose gold, cyan flash
+    const colors = [
+      '#FFFFFF','#FFFFFF','#FFFFFF',           // white-hot core (dominant)
+      '#FFD700','#FFD700','#FFC200','#FFEC8B', // gold
+      '#E8E8E8','#C8C8C8','#B0C4DE',           // silver / platinum
+      '#FFB347','#FFA040',                     // amber accent
+      '#FFB7C5','#FF85A1',                     // rose gold (rare)
+      '#00FFFF','#88FFFF',                     // cold cyan flash
+    ];
+    const shapes = ['glint','glint','glint','glint','glint','orb'];
+
+    for (let i = 0; i < 1000; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 0.2 + Math.random() * 3.8;
+      this._particles.push({
+        x:  Math.random() * this.W,
+        y:  Math.random() * this.H,
+        sz: 0.2 + Math.random() * 1.0,
+        shape: shapes[Math.floor(Math.random() * shapes.length)],
+        color: colors[Math.floor(Math.random() * colors.length)],
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        gravity: 0.04 + Math.random() * 0.06,
+        rot:    Math.random() * Math.PI * 2,
+        rotSpd: (Math.random() - 0.5) * 0.35,
+        life: 1.0,
+        decay: 0.003 + Math.random() * 0.009,
+        twinklePhase: Math.random() * Math.PI * 2,
+        twinkleSpeed: 0.14 + Math.random() * 0.28,
+      });
+    }
+  },
+
+  fadeOutToDetect() {
+    // Fade the main screen to black over 1.5 s, then reset to detect
+    const overlay = document.getElementById('flash-overlay');
+    if (overlay) {
+      overlay.style.background   = '#000';
+      overlay.style.transition   = 'opacity 1.5s ease';
+      overlay.style.opacity      = '1';
+    }
+    setTimeout(() => {
+      Audio.stopAll();
+      ST.participants = [];
+      this.teardown();
+      ST.go('detect');
+      // Restore overlay
+      if (overlay) {
+        overlay.style.transition = 'opacity .12s';
+        overlay.style.opacity    = '0';
+        overlay.style.background = '#fff';
+      }
+    }, 1600);
+  },
+
+  teardown() {
+    clearTimeout(HT._noPersonTimer); HT._noPersonTimer = null;
+    cancelAnimationFrame(this._raf);
+    this.canvas = null; this.ctx = null;
+    this._particles = []; this._emojiParticles = []; this._raveOn = false;
+    FaceBubbles.stop();
+    this._panX = 0; this._panY = 0; this._zoom = 1;
+    // Sync the gesture rave flag so re-entering main triggers startRave again
+    Gesture.raveOn = false;
+    if (Gesture._stopTimer) { clearTimeout(Gesture._stopTimer); Gesture._stopTimer = null; }
+    // Reset to outside scene for next session
+    if (this._sceneMode === 'inside') {
+      const embed = document.getElementById('luma-embed');
+      const wrap  = document.getElementById('luma-wrap');
+      if (embed) embed.src = LUMA_OUTSIDE;
+      if (wrap)  { wrap.style.transform = ''; wrap.style.filter = ''; wrap.style.opacity = '1'; }
+      this._sceneMode = 'outside';
+    }
+    HT.resetIdDetect();
+  },
+
+  // ── Helpers ────────────────────────────────────────────
+  _hsl(h, s, l, a) { return `hsla(${h|0},${s}%,${l}%,${a.toFixed(3)})`; },
+
+  // Beat detection — returns true on transient bass hit
+  _detectBeat(bass) {
+    this._smoothBass = this._smoothBass * 0.88 + bass * 0.12;
+    const isBeat = bass > this._smoothBass * 1.45 && bass > 0.12
+                   && Date.now() - this._beatAt > this._beatCooldown;
+    if (isBeat) this._beatAt = Date.now();
+    return isBeat;
+  },
+
+  // Thin laser beam — 3-pass glow + razor white core
+  _drawBeam(ox, oy, angle, len, hue, alpha, bass = 0) {
+    const { ctx } = this;
+    const boost = 1 + bass * 1.8;
+    const ex = ox + Math.cos(angle) * len;
+    const ey = oy + Math.sin(angle) * len;
+    ctx.lineCap = 'butt';
+    // Pass 1 — wide soft atmospheric glow
+    ctx.lineWidth   = 14 * boost;
+    ctx.globalAlpha = Math.min(0.18, alpha * 0.13 * boost);
+    ctx.strokeStyle = this._hsl(hue, 100, 65, 1);
+    ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ex, ey); ctx.stroke();
+    // Pass 2 — mid glow
+    ctx.lineWidth   = 4 * boost;
+    ctx.globalAlpha = Math.min(0.55, alpha * 0.38 * boost);
+    ctx.strokeStyle = this._hsl(hue, 90, 80, 1);
+    ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ex, ey); ctx.stroke();
+    // Pass 3 — razor white core
+    ctx.lineWidth   = Math.max(0.4, 0.9 * boost);
+    ctx.globalAlpha = Math.min(1, alpha * 0.92);
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.globalAlpha = 1;
+  },
+
+  // Source fixture glow — white-hot centre, coloured halo
+  _drawGlow(ox, oy, r, hue, alpha) {
+    const { ctx } = this;
+    const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, r);
+    g.addColorStop(0,    `rgba(255,255,255,${Math.min(1,alpha)})`);
+    g.addColorStop(0.25, this._hsl(hue, 100, 85, alpha * 0.7));
+    g.addColorStop(1,    this._hsl(hue, 100, 55, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(ox, oy, r, 0, Math.PI * 2); ctx.fill();
+  },
+
+  // ── Shape renderer (kept for dissolve particles) ──────
+  _drawShape(shape, x, y, sz, color, rot) {
+    const { ctx } = this;
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(rot);
+    ctx.fillStyle = color; ctx.strokeStyle = color;
+    switch (shape) {
+      case 'orb':
+        ctx.beginPath(); ctx.arc(0, 0, sz, 0, Math.PI*2); ctx.fill(); break;
+      case 'diamond':
+        ctx.beginPath();
+        ctx.moveTo(0,-sz); ctx.lineTo(sz*.6,0); ctx.lineTo(0,sz); ctx.lineTo(-sz*.6,0);
+        ctx.closePath(); ctx.fill(); break;
+      case 'spark': {
+        ctx.lineWidth = Math.max(0.5, sz*0.2); ctx.lineCap = 'round';
+        for (let i = 0; i < 4; i++) {
+          const a = i/4*Math.PI*2;
+          ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(Math.cos(a)*sz, Math.sin(a)*sz); ctx.stroke();
+        }
+        ctx.beginPath(); ctx.arc(0,0,sz*.15,0,Math.PI*2); ctx.fillStyle='#fff'; ctx.fill(); break;
+      }
+      case 'heart': {
+        // Bezier heart, tip at bottom, two bumps at top, centered vertically
+        const h = sz;
+        ctx.beginPath();
+        ctx.moveTo(0, h * 0.35);
+        ctx.bezierCurveTo(-h * 0.08, 0,   -h * 0.5, 0,   -h * 0.5, h * 0.25);
+        ctx.bezierCurveTo(-h * 0.5,  h * 0.6, -h * 0.15, h * 0.82, 0, h);
+        ctx.bezierCurveTo( h * 0.15, h * 0.82,  h * 0.5,  h * 0.6,  h * 0.5, h * 0.25);
+        ctx.bezierCurveTo( h * 0.5,  0,    h * 0.08, 0,    0, h * 0.35);
+        ctx.closePath();
+        ctx.translate(0, -h * 0.5);  // centre vertically
+        ctx.fill(); break;
+      }
+      case 'star5': {
+        const outerR = sz, innerR = sz * 0.42;
+        ctx.beginPath();
+        for (let j = 0; j < 10; j++) {
+          const r = j % 2 === 0 ? outerR : innerR;
+          const a = (j * Math.PI / 5) - Math.PI / 2;
+          j === 0 ? ctx.moveTo(Math.cos(a)*r, Math.sin(a)*r)
+                  : ctx.lineTo(Math.cos(a)*r, Math.sin(a)*r);
+        }
+        ctx.closePath(); ctx.fill(); break;
+      }
+      case 'glint': {
+        // 4-pointed elongated sparkle
+        const o = sz, i2 = sz * 0.12;
+        ctx.beginPath();
+        for (let j = 0; j < 8; j++) {
+          const r = j % 2 === 0 ? o : i2;
+          const a = (j * Math.PI / 4) - Math.PI / 2;
+          j === 0 ? ctx.moveTo(Math.cos(a)*r, Math.sin(a)*r)
+                  : ctx.lineTo(Math.cos(a)*r, Math.sin(a)*r);
+        }
+        ctx.closePath(); ctx.fill(); break;
+      }
+    }
+    ctx.restore();
+  },
+
+  // ══════════════════════════════════════════════════════════════
+  // AMBIENT VISUAL SYSTEM  — fully audio-reactive
+  // 5 rotating atmospheric modes + always-on ambient layers
+  // Inspired by: aurora floor pools, light rain, hyperspace
+  // radials, particle nebula, and drifting light orbs
+  // ══════════════════════════════════════════════════════════════
+
+  // ── Init persistent visual elements ──────────────────────────
+  _initOrbs() {
+    this._orbs = [];
+    for (let i = 0; i < 7; i++) {
+      this._orbs.push({
+        x:    Math.random(),      // normalised 0-1
+        y:    0.2 + Math.random() * 0.6,
+        r:    0.04 + Math.random() * 0.12,
+        hue:  [210,265,185,300,240,195,270][i],
+        ph:   Math.random() * Math.PI * 2,
+        spd:  0.008 + Math.random() * 0.012,
+        driftX: (Math.random() - 0.5) * 0.0015,
+        driftY: (Math.random() - 0.5) * 0.001,
+      });
+    }
+  },
+
+  _initRain() {
+    this._rainDrops = [];
+    for (let i = 0; i < 60; i++) this._spawnRainDrop(true);
+  },
+
+  _spawnRainDrop(scattered = false) {
+    this._rainDrops.push({
+      x:    Math.random(),          // normalised x
+      y:    scattered ? Math.random() : -0.05,
+      len:  0.04 + Math.random() * 0.18,
+      spd:  0.0012 + Math.random() * 0.003,
+      hue:  [210, 260, 185, 295, 240][Math.floor(Math.random() * 5)],
+      alpha: 0.12 + Math.random() * 0.35,
+      width: 0.4 + Math.random() * 1.4,
+    });
+  },
+
+  _initNebula() {
+    this._nebula = [];
+    for (let i = 0; i < 120; i++) {
+      const hue = [210,265,185,300,240,30,55][Math.floor(Math.random()*7)];
+      this._nebula.push({
+        x:    Math.random(),
+        y:    Math.random(),
+        r:    0.003 + Math.random() * 0.012,
+        hue,
+        alpha: 0.05 + Math.random() * 0.25,
+        ph:   Math.random() * Math.PI * 2,
+        spd:  0.003 + Math.random() * 0.007,
+        vx:   (Math.random() - 0.5) * 0.0006,
+        vy:   (Math.random() - 0.5) * 0.0004,
+      });
+    }
+  },
+
+  // Master draw dispatcher
+  setHandPositions(positions) {
+    this._handPositions = positions;
+  },
+
+  _distToSeg(px, py, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq === 0) return Math.hypot(px - ax, py - ay);
+    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+    return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+  },
+
+  // Subtle colored glow — cyan on hit 1, hot pink on hit 2
+  _hitReaction(el, count = 1) {
+    const [color, blur, brightness, duration] = count >= 2
+      ? ['#FF44FF', '22px', 1.6, 380]   // hit 2: hot pink, stronger
+      : ['#00FFEE', '12px', 1.25, 220];  // hit 1: cyan, subtle
+    el.style.filter     = `drop-shadow(0 0 ${blur} ${color}) brightness(${brightness})`;
+    el.style.transition = `filter ${duration}ms ease`;
+    setTimeout(() => { el.style.filter = ''; el.style.transition = ''; }, duration);
+  },
+
+  // Large explosion burst — more particles, higher speed, bigger sizes
+  _spawnExplosion(cx, cy) {
+    const shapes = ['glint', 'glint', 'glint', 'glint', 'glint', 'orb', 'orb'];
+    const colors = [
+      '#FFFFFF', '#FFFFFF', '#FFD700', '#FFD700',
+      '#FFEC8B', '#E8E8E8', '#C8C8C8', '#00FFFF', '#FFB7C5',
+    ];
+    for (let i = 0; i < 40; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 3 + Math.random() * 9;
+      this._emojiParticles.push({
+        x: cx + (Math.random() - 0.5) * 20,
+        y: cy + (Math.random() - 0.5) * 20,
+        shape: shapes[Math.floor(Math.random() * shapes.length)],
+        color: colors[Math.floor(Math.random() * colors.length)],
+        sz:   2 + Math.random() * 4.4,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 3,
+        gravity: 0.06 + Math.random() * 0.06,
+        rot:    Math.random() * Math.PI * 2,
+        rotSpd: (Math.random() - 0.5) * 0.4,
+        life: 1.0,
+        decay: 0.010 + Math.random() * 0.012,
+      });
+    }
+  },
+
+  _spawnEmojiAt(x, y) {
+    const shapes = ['glint', 'glint', 'glint', 'glint', 'glint', 'orb', 'orb'];
+    const colors = [
+      '#FFFFFF', '#FFFFFF', '#FFD700', '#FFD700',
+      '#FFEC8B', '#E8E8E8', '#C8C8C8', '#00FFFF', '#FFB7C5',
+    ];
+    for (let i = 0; i < 10; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 2 + Math.random() * 4.5;
+      this._emojiParticles.push({
+        x, y,
+        shape: shapes[Math.floor(Math.random() * shapes.length)],
+        color: colors[Math.floor(Math.random() * colors.length)],
+        sz:   1.4 + Math.random() * 2.6,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 2,
+        gravity: 0.07 + Math.random() * 0.05,
+        rot:    Math.random() * Math.PI * 2,
+        rotSpd: (Math.random() - 0.5) * 0.28,
+        life: 1.0,
+        decay: 0.018 + Math.random() * 0.014,
+      });
+    }
+  },
+
+  // Each detected wrist gets 4 beams radiating outward from it.
+  // Hands are colour-coded so participants own distinct lasers.
+  _drawHandLasers(t, bass, mid) {
+    const { W, H } = this;
+    if (!this._handPositions.length) return;
+    const len    = Math.max(W, H) * 2;
+    const hues   = [185, 285, 45, 150];   // cyan · violet · gold · green
+    const bright = 1 + bass * 1.6;
+    if (!this._bubbleHitTimes) this._bubbleHitTimes = new Map();
+    const bubbles = FaceBubbles.getBubbleRects();
+    const now     = Date.now();
+
+    this._handPositions.forEach(({ x, y }, i) => {
+      const ox  = x * W;
+      const oy  = y * H;
+      const hue = (hues[i % hues.length] + t * 5) % 360;
+      const beamEndpoints = [];
+
+      for (let b = 0; b < 4; b++) {
+        const base  = (Math.PI / 2 * b) + t * 0.25 + i * 0.8;
+        const angle = base + Math.sin(t * 0.7 + b * 1.3 + i) * 0.12 * (1 + bass * 2);
+        const alpha = (0.6 + mid * 0.3 + Math.sin(t * 2.5 + b + i) * 0.1) * bright;
+        this._drawBeam(ox, oy, angle, len, hue + b * 30, Math.min(1, alpha), bass);
+        beamEndpoints.push({ ex: ox + Math.cos(angle) * len, ey: oy + Math.sin(angle) * len });
+      }
+
+      // Check if any beam ray sweeps through a face bubble (angle-based)
+      bubbles.forEach(bub => {
+        const dist = Math.hypot(bub.cx - ox, bub.cy - oy);
+        if (dist < 10) return;  // bubble is at the wrist origin itself, skip
+        const toBubAngle = Math.atan2(bub.cy - oy, bub.cx - ox);
+        // Angular half-width of the bubble at this distance
+        const angThresh  = Math.atan2(bub.radius + 15, dist);
+
+        for (const { ex, ey } of beamEndpoints) {
+          const beamAngle = Math.atan2(ey - oy, ex - ox);
+          let diff = Math.abs(toBubAngle - beamAngle) % (2 * Math.PI);
+          if (diff > Math.PI) diff = 2 * Math.PI - diff;
+          if (diff < angThresh) {
+            const hit = this._bubbleHitTimes.get(bub.el) || { lastHit: 0, count: 0 };
+            if (now - hit.lastHit > 1000) {
+              hit.count++;
+              hit.lastHit = now;
+              this._bubbleHitTimes.set(bub.el, hit);
+              if (hit.count >= 3) {
+                // Third hit — explode and remove the bubble
+                this._spawnExplosion(bub.cx, bub.cy);
+                FaceBubbles.removeBubble(bub.el);
+                this._bubbleHitTimes.delete(bub.el);
+              } else {
+                // Hit 1 or 2 — flash gets stronger each time
+                this._hitReaction(bub.el, hit.count);
+                this._spawnEmojiAt(bub.cx, bub.cy);
+              }
+            }
+            break;
+          }
+        }
+      });
+
+      const gr = (22 + bass * 55) * (1 + Math.sin(t * 3 + i) * 0.15);
+      this._drawGlow(ox, oy, gr, hue, 0.75 + bass * 0.25);
+    });
+  },
+
+  _drawLasers(t) {
+    const { ctx, W, H } = this;
+    const lvl  = Audio.getLevels();
+    const bass = lvl.bass, mid = lvl.mid, treble = lvl.treble;
+
+    if (this._detectBeat(bass)) Flash.beat();
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+
+    // Atmospheric base layers
+    this._drawAuroraFloor(t, bass, mid);
+    this._drawDriftingOrbs(t, bass, mid);
+
+    // Per-hand focal-point lasers
+    this._drawHandLasers(t, bass, mid);
+
+    // Shimmer dust
+    this._drawShimmerDust(t, treble, mid);
+
+    ctx.restore();
+  },
+
+  // ── ALWAYS-ON: Aurora floor pools ────────────────────────────
+  // Deep, soft colour pools rising from the floor — breathe with bass.
+  _drawAuroraFloor(t, bass, mid) {
+    const { ctx, W, H } = this;
+    const palette = [
+      { x: W*0.08,  hue: 225, phase: 0.0,  sat: 95 },
+      { x: W*0.28,  hue: 270, phase: 1.8,  sat: 90 },
+      { x: W*0.50,  hue: 195, phase: 3.4,  sat: 100 },
+      { x: W*0.72,  hue: 300, phase: 5.1,  sat: 88 },
+      { x: W*0.92,  hue: 245, phase: 6.8,  sat: 92 },
+    ];
+    palette.forEach((p, i) => {
+      const hue   = (p.hue + t * 2.8 + i * 8) % 360;
+      const pulse = 1 + bass * 1.4 + Math.sin(t * 0.6 + p.phase) * 0.12;
+      const r     = H * 0.75 * pulse;
+      const cy    = H + r * 0.05;
+      const g = ctx.createRadialGradient(p.x, cy, 0, p.x, cy, r);
+      g.addColorStop(0,    this._hsl(hue, p.sat, 72, 0.28 + bass * 0.38));
+      g.addColorStop(0.12, this._hsl(hue, p.sat, 60, 0.15 + bass * 0.18));
+      g.addColorStop(0.38, this._hsl(hue, 85,   52, 0.06 + mid  * 0.06));
+      g.addColorStop(0.65, this._hsl(hue, 80,   45, 0.025));
+      g.addColorStop(1,    this._hsl(hue, 75,   40, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    });
+    // Top ceiling accent — cooler, thinner
+    const topPools = [
+      { x: W*0.25, hue: 200, r: H*0.35, phase: 2.0 },
+      { x: W*0.75, hue: 280, r: H*0.30, phase: 4.5 },
+    ];
+    topPools.forEach(p => {
+      const hue   = (p.hue + t * 1.5) % 360;
+      const r     = p.r * (1 + bass * 0.5 + Math.sin(t * 0.45 + p.phase) * 0.1);
+      const g = ctx.createRadialGradient(p.x, -r*0.02, 0, p.x, -r*0.02, r);
+      g.addColorStop(0,   this._hsl(hue, 90, 80, 0.14 + bass * 0.14));
+      g.addColorStop(0.4, this._hsl(hue, 85, 60, 0.05));
+      g.addColorStop(1,   this._hsl(hue, 80, 50, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    });
+  },
+
+  // ── ALWAYS-ON: Drifting soft orbs ────────────────────────────
+  // Slow, ghostly light spheres that drift across the scene.
+  _drawDriftingOrbs(t, bass, mid) {
+    const { ctx, W, H } = this;
+    this._orbs.forEach((o, i) => {
+      // Drift slowly
+      o.x = ((o.x + o.driftX + 1.2) % 1.2) - 0.1;
+      o.y = Math.max(0.05, Math.min(0.95, o.y + o.driftY));
+      if (Math.random() < 0.002) o.driftY *= -1;
+
+      const hue    = (o.hue + t * 4 + i * 18) % 360;
+      const pulse  = 1 + bass * 0.85 + Math.sin(t * o.spd * 60 + o.ph) * 0.18;
+      const r      = Math.min(W, H) * o.r * pulse;
+      const cx     = o.x * W;
+      const cy     = o.y * H;
+      const alBase = 0.04 + mid * 0.06;
+
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      g.addColorStop(0,    this._hsl(hue, 90, 85, Math.min(0.55, alBase + bass * 0.3)));
+      g.addColorStop(0.3,  this._hsl(hue, 85, 65, alBase * 0.7));
+      g.addColorStop(0.7,  this._hsl(hue, 80, 55, alBase * 0.25));
+      g.addColorStop(1,    this._hsl(hue, 75, 45, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    });
+  },
+
+  // ── ALWAYS-ON: Shimmer dust ───────────────────────────────────
+  // Tiny drifting specks — more vibrant on treble, warmish tones
+  _drawShimmerDust(t, treble, mid) {
+    const { ctx, W, H } = this;
+    const count  = 8 + Math.floor(treble * 55 + mid * 25);
+    const hues   = [210, 260, 185, 300, 240, 45, 300];
+    for (let i = 0; i < count; i++) {
+      const hue = hues[Math.floor(Math.random() * hues.length)];
+      ctx.globalAlpha = (0.08 + treble * 0.5 + mid * 0.15) * Math.random();
+      const r   = 0.5 + Math.random() * 2.5;
+      ctx.fillStyle = this._hsl(hue, 90, 88, 1);
+      ctx.beginPath();
+      ctx.arc(Math.random() * W, Math.random() * H, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  },
+
+  // ── MODE 0 — LIGHT RAIN ──────────────────────────────────────
+  // Soft vertical streaks, long-exposure look. Neon coloured droplets
+  // fall from above, blurred, like a rain of light.
+  _modeLightRain(t, bass, mid, treble) {
+    const { ctx, W, H } = this;
+    // Update + draw rain drops
+    for (let i = this._rainDrops.length - 1; i >= 0; i--) {
+      const d = this._rainDrops[i];
+      d.y += d.spd * (1 + bass * 3.5);
+      if (d.y > 1.1) {
+        this._rainDrops.splice(i, 1);
+        if (this._rainDrops.length < 80) this._spawnRainDrop();
+        continue;
+      }
+      const x1 = d.x * W;
+      const y1 = d.y * H;
+      const y2 = y1 + d.len * H * (1 + bass * 1.5);
+      const hue = (d.hue + t * 15) % 360;
+      const al  = d.alpha * (0.6 + mid * 0.5 + Math.sin(t * 3 + d.x * 10) * 0.1);
+
+      // Multi-pass: outer glow → inner glow → bright core
+      const grad = ctx.createLinearGradient(x1, y1, x1, y2);
+      grad.addColorStop(0,   this._hsl(hue, 95, 80, 0));
+      grad.addColorStop(0.1, this._hsl(hue, 95, 80, al * 0.4));
+      grad.addColorStop(0.5, this._hsl(hue, 90, 90, al));
+      grad.addColorStop(0.9, this._hsl(hue, 90, 80, al * 0.3));
+      grad.addColorStop(1,   this._hsl(hue, 90, 70, 0));
+
+      ctx.lineWidth   = d.width * 5;
+      ctx.globalAlpha = 0.18;
+      ctx.strokeStyle = this._hsl(hue, 85, 65, 1);
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1, y2); ctx.stroke();
+
+      ctx.lineWidth   = d.width * 1.5;
+      ctx.globalAlpha = 0.85;
+      ctx.strokeStyle = grad;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1, y2); ctx.stroke();
+    }
+    // On beat: spawn extra bright burst of drops
+    if (bass > 0.55 && Math.random() < bass * 0.6) {
+      for (let n = 0; n < 5; n++) this._spawnRainDrop();
+    }
+    ctx.globalAlpha = 1;
+  },
+
+  // ── MODE 1 — FAN LASERS ──────────────────────────────────────
+  // Top + side fixtures fan beams downward, sweeping sinusoidally.
+  // Wide stage wash — beams spread across the full canvas.
+  _modeFan(t, bass, mid) {
+    const { W, H } = this;
+    const len    = Math.max(W, H) * 1.6;
+    const sweep  = 1 + bass * 3.0;
+    const bright = 1 + bass * 1.5;
+    const fixtures = [
+      { ox: W*.50, oy: 0,     base: Math.PI*.50, spread:1.10, n:7, hue:210, spd:0.38 },
+      { ox: W*.18, oy: 0,     base: Math.PI*.57, spread:0.80, n:5, hue:265, spd:0.50 },
+      { ox: W*.82, oy: 0,     base: Math.PI*.43, spread:0.80, n:5, hue:190, spd:0.52 },
+      { ox: W*.35, oy: 0,     base: Math.PI*.56, spread:0.55, n:3, hue:295, spd:0.60 },
+      { ox: W*.65, oy: 0,     base: Math.PI*.44, spread:0.55, n:3, hue:170, spd:0.58 },
+    ];
+    fixtures.forEach((f, fi) => {
+      const hue = (f.hue + t * 3 + fi * 12) % 360;
+      for (let b = 0; b < f.n; b++) {
+        const frac  = f.n > 1 ? b/(f.n-1) - 0.5 : 0;
+        const angle = f.base + frac*f.spread + Math.sin(t*f.spd*sweep + b*1.9 + fi*2.6)*0.18;
+        const alpha = (0.45 + mid*0.3 + Math.sin(t*2.2+b+fi)*0.08) * bright;
+        this._drawBeam(f.ox, f.oy, angle, len, hue+b*22, Math.min(1, alpha), bass);
+      }
+      const gr = (16 + bass*45) * (1 + Math.sin(t*4+fi)*0.15);
+      this._drawGlow(f.ox, f.oy, gr, hue, 0.65+bass*0.35);
+    });
+  },
+
+  // ── MODE 2 — GRID LASERS ─────────────────────────────────────
+  // Crisscross lattice: horizontal scan lines + angled beams.
+  // Classic 80s laser grid — beams fill the whole stage edge to edge.
+  _modeGrid(t, bass, mid) {
+    const { W, H } = this;
+    const bright = 1 + bass * 1.8;
+    const len    = Math.max(W, H) * 1.9;
+
+    // Horizontal scan lines — 6 evenly spaced, sweeping left↔right
+    const hLines = 6;
+    for (let i = 0; i < hLines; i++) {
+      const frac = (i+1) / (hLines+1);
+      const oy   = H * frac + Math.sin(t*0.4 + i*1.1) * H * 0.04;
+      const hue  = (195 + i*15 + t*2) % 360;
+      const alpha= (0.45 + mid*0.25 + Math.sin(t*1.6+i)*0.08) * bright;
+      this._drawBeam(0, oy, Math.sin(t*0.12+i*0.5)*0.06, W*1.1, hue, Math.min(1,alpha), bass);
+    }
+    // Diagonal beams from four corners + side midpoints — full X lattice
+    const diags = [
+      { ox:W*0.0,  oy:H*0.0, angle: 0.72  + Math.sin(t*0.30)*0.10, hue:240 },
+      { ox:W*1.0,  oy:H*0.0, angle: Math.PI - 0.72 - Math.sin(t*0.28)*0.10, hue:200 },
+      { ox:W*0.0,  oy:H*0.5, angle: 0.30  + Math.sin(t*0.25)*0.08, hue:260 },
+      { ox:W*1.0,  oy:H*0.5, angle: Math.PI - 0.30 - Math.sin(t*0.22)*0.08, hue:185 },
+      { ox:W*0.5,  oy:H*0.0, angle: Math.PI*0.55, hue:220 },
+      { ox:W*0.5,  oy:H*0.0, angle: Math.PI*0.45, hue:195 },
+      { ox:W*0.0,  oy:H*1.0, angle: -0.55 + Math.sin(t*0.18)*0.08, hue:270 },
+      { ox:W*1.0,  oy:H*1.0, angle: Math.PI + 0.55 - Math.sin(t*0.20)*0.08, hue:210 },
+    ];
+    diags.forEach((d, i) => {
+      const hue   = (d.hue + t*3 + i*10) % 360;
+      const alpha = (0.5 + mid*0.28 + Math.sin(t*2+i)*0.1) * bright;
+      this._drawBeam(d.ox, d.oy, d.angle, len, hue, Math.min(1,alpha), bass);
+      const gr = (10 + bass*30);
+      this._drawGlow(d.ox, d.oy, gr, hue, 0.5+bass*0.4);
+    });
+  },
+
+  // ── MODE 3 — TUNNEL LASERS ─────────────────────────────────────
+  // Parallel beams from the top edge converge toward a slowly
+  // drifting vanishing point — wormhole depth illusion, full canvas.
+  _modeTunnel(t, bass, mid) {
+    const { W, H } = this;
+    // Vanishing point drifts gently off-centre
+    const vpx    = W * (0.5 + Math.sin(t * 0.18) * 0.14);
+    const vpy    = H * (0.45 + Math.cos(t * 0.12) * 0.08);
+    const nLines = 14;
+    const bright = 1 + bass * 1.5;
+
+    for (let i = 0; i < nLines; i++) {
+      const frac  = i / (nLines - 1);          // 0 → 1 across top
+      const sx    = W * frac;
+      const base  = Math.atan2(vpy - 0, vpx - sx);
+      const angle = base + Math.sin(t*0.35 + i*0.6) * 0.06 * (1 + bass*2);
+      const hue   = (190 + frac*70 + t*2.5) % 360;
+      const alpha = (0.4 + mid*0.3 + Math.abs(Math.sin(t*1.2+frac*Math.PI))*0.15) * bright;
+      const len   = Math.hypot(vpx - sx, vpy) * 1.25;
+      this._drawBeam(sx, 0, angle, len, hue, Math.min(1,alpha), bass);
+    }
+    // Side-wall beams for depth
+    [[W*0.01, H*0.15], [W*0.99, H*0.15],
+     [W*0.01, H*0.50], [W*0.99, H*0.50]].forEach(([sx, sy], si) => {
+      const angle = Math.atan2(vpy - sy, vpx - sx) + Math.sin(t*0.4+si)*0.07;
+      const hue   = (230 + si*35 + t*3) % 360;
+      const alpha = (0.35 + bass*0.4) * bright;
+      this._drawBeam(sx, sy, angle, Math.hypot(vpx-sx, vpy-sy)*1.3, hue, Math.min(1,alpha), bass);
+    });
+    // Vanishing point glow — expands on bass hits
+    const gr = (18 + bass*65);
+    this._drawGlow(vpx, vpy, gr, (210+t*4)%360, 0.6+bass*0.4);
+  },
+
+  // ── MODE 4 — SUNRAYS ─────────────────────────────────────────
+  // Soft volumetric light columns radiate from multiple ceiling
+  // sources, fanning down like god-rays through haze. Much softer
+  // than the old fan mode — pure gradient fills, no hard lines.
+  _modeSunrays(t, bass, mid, treble) {
+    const { ctx, W, H } = this;
+    const sources = [
+      { x: W*0.20, hue: 215, phase: 0.0 },
+      { x: W*0.45, hue: 270, phase: 2.1 },
+      { x: W*0.70, hue: 190, phase: 4.2 },
+      { x: W*0.88, hue: 300, phase: 5.8 },
+    ];
+    sources.forEach((src, si) => {
+      const hue    = (src.hue + t * 4 + si * 15) % 360;
+      const rW     = W * (0.16 + bass * 0.18 + Math.sin(t * 0.5 + src.phase) * 0.04);
+      const rH     = H * (0.80 + bass * 0.25);
+      const alpha  = 0.08 + mid * 0.10 + bass * 0.14 + Math.sin(t * 0.6 + src.phase) * 0.02;
+      const sway   = Math.sin(t * 0.28 + si * 1.4) * W * 0.04;
+
+      // Conical gradient — wide at bottom, tight at source
+      const gx = src.x + sway;
+      const g  = ctx.createRadialGradient(gx, 0, 0, gx, rH * 0.5, rH);
+      g.addColorStop(0,    this._hsl(hue, 95, 90, alpha * 1.6));
+      g.addColorStop(0.12, this._hsl(hue, 90, 78, alpha * 1.0));
+      g.addColorStop(0.35, this._hsl(hue, 85, 65, alpha * 0.5));
+      g.addColorStop(0.65, this._hsl(hue, 80, 55, alpha * 0.15));
+      g.addColorStop(1,    this._hsl(hue, 75, 48, 0));
+
+      ctx.save();
+      // Clip to a wide triangle so the ray is conical, not circular
+      ctx.beginPath();
+      ctx.moveTo(gx, -2);
+      ctx.lineTo(gx - rW, H + 2);
+      ctx.lineTo(gx + rW, H + 2);
+      ctx.closePath();
+      ctx.clip();
+      ctx.fillStyle = g;
+      ctx.globalAlpha = 1;
+      ctx.fillRect(gx - rH, -2, rH * 2, H + 4);
+      ctx.restore();
+
+      // Source glow point
+      const sgr = ctx.createRadialGradient(gx, 0, 0, gx, 0, 35 + bass * 60);
+      sgr.addColorStop(0,   this._hsl(hue, 80, 98, 0.9 + bass * 0.1));
+      sgr.addColorStop(0.3, this._hsl(hue, 90, 80, 0.35 + bass * 0.3));
+      sgr.addColorStop(1,   this._hsl(hue, 85, 65, 0));
+      ctx.fillStyle   = sgr;
+      ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.arc(gx, 0, 35 + bass * 60, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+  },
+
+  _loop() {
+    this._raf = requestAnimationFrame(() => this._loop());
+    this._t += 1/60;
+    const t = this._t;
+    const { canvas, ctx, W, H } = this;
+    if (!ctx) return;
+
+    ctx.clearRect(0, 0, W, H);
+
+    if (this._raveOn) {
+      this._drawLasers(t);
+    }
+
+    // Draw + age dissolve particles (screen blend for natural glow)
+    if (this._particles.length) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (let i = this._particles.length - 1; i >= 0; i--) {
+        const p = this._particles[i];
+        p.x += p.vx; p.vx *= 0.97;
+        p.vy += (p.gravity || 0); p.y += p.vy; p.vy *= 0.97;
+        p.rot += p.rotSpd;
+        p.life -= p.decay;
+        if (p.life <= 0) { this._particles.splice(i, 1); continue; }
+        // Twinkle: each glitter fleck oscillates between dim and flash
+        if (p.twinklePhase !== undefined) p.twinklePhase += p.twinkleSpeed;
+        const shimmer = p.twinklePhase !== undefined
+          ? 0.25 + 0.75 * Math.abs(Math.sin(p.twinklePhase))
+          : 1;
+        ctx.globalAlpha = Math.min(1, p.life * 1.2) * shimmer;
+        this._drawShape(p.shape, p.x, p.y, p.sz, p.color, p.rot);
+      }
+      ctx.globalAlpha = 1;
+      ctx.restore();
+    }
+
+    // Draw hit-burst particles (hearts, stars, glints) — screen blend for glow
+    if (this._emojiParticles.length) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (let i = this._emojiParticles.length - 1; i >= 0; i--) {
+        const p = this._emojiParticles[i];
+        p.x  += p.vx; p.vx *= 0.96;
+        p.vy += p.gravity; p.y += p.vy; p.vy *= 0.96;
+        p.rot += p.rotSpd;
+        p.life -= p.decay;
+        if (p.life <= 0) { this._emojiParticles.splice(i, 1); continue; }
+        ctx.globalAlpha = Math.min(1, p.life * 1.2);
+        this._drawShape(p.shape, p.x, p.y, p.sz, p.color, p.rot);
+      }
+      ctx.globalAlpha = 1;
+      ctx.restore();
+    }
+  }
+};
+
+
+// ═══════════════════════════════════════════════════════
+// AUTO-START CAMERA — no user gesture needed for camera,
+// allows wave detection before any tap occurs.
+// ═══════════════════════════════════════════════════════
+window.addEventListener('load', () => {
+  HT.init().catch(err => console.warn('Camera auto-start failed:', err));
+});
+
+// ═══════════════════════════════════════════════════════
+// TAP GATE — tap/click is still the guaranteed AudioContext
+// unlock path (required user-gesture on some browsers).
+// ═══════════════════════════════════════════════════════
+document.getElementById('tap-gate').addEventListener('click', async () => {
+  Audio.unlock();
+  document.getElementById('tap-gate').classList.add('hidden');
+  ST.go('detect');
+  await HT.init();   // no-op if camera already started via wave
+});
+
+// ═══════════════════════════════════════════════════════
+// KEYBOARD SHORTCUTS — also work as user gestures
+// ═══════════════════════════════════════════════════════
+document.addEventListener('keydown', async e => {
+  const k = e.key;
+  // Any key press on the tap gate also counts
+  if (!document.getElementById('tap-gate').classList.contains('hidden')) {
+    Audio.unlock();
+    document.getElementById('tap-gate').classList.add('hidden');
+    ST.go('detect');
+    HT.init();
+    return;
+  }
+  if (k >= 'a' && k <= 'z' && ST.mode === 'welcome' && AVAILABLE_LETTERS.has(k.toUpperCase())) {
+    ST.addParticipant(k.toUpperCase()); return;
+  }
+  if (k === 's' && ST.mode === 'detect') { ST.go('welcome'); return; }
+  if (k === 'Enter' && ST.participants.length > 0) { ST.go('main'); return; }
+  if (k === 'Escape') {
+    Audio.stopAll(); ST.participants = []; Scene.teardown(); ST.go('detect'); return;
+  }
+  if (k === ' ' && ST.mode === 'main') {
+    if (Audio.raving) { Audio.stopRave(); Scene.raveOff(); Gesture.raveOn = false; }
+    else              { Audio.startRave(); Scene.raveOn(); Gesture.raveOn = true; }
+    return;
+  }
+  if (k === 'e' && ST.mode === 'main') { Scene.dissolve(); Flash.strobe(); return; }
+  if (k === 'i' && ST.mode === 'main') { Scene.switchToInside(); return; }
+});
+
+// ═══════════════════════════════════════════════════════
+// BOOT
+// ═══════════════════════════════════════════════════════
+console.log('%cRave at CCA ready — wave your hand to begin', 'color:#cc44ff;font-weight:bold;font-size:16px');
+</script>
+</body>
+</html>
